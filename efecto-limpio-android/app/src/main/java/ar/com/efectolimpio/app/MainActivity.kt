@@ -82,7 +82,7 @@ class MainActivity : Activity() {
                 val safeName = filename.replace(Regex("[^A-Za-z0-9._-]"), "-").let { if (it.endsWith(".pdf")) it else "$it.pdf" }
                 val file = File(dir, safeName)
                 file.writeBytes(Base64.decode(base64, Base64.DEFAULT))
-                val uri = FileProvider.getUriForFile(this@MainActivity, "ar.com.efectolimpio.app.fileprovider", file)
+                val uri = FileProvider.getUriForFile(this@MainActivity, "ar.com.efectolimpio.administrador.fileprovider", file)
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "application/pdf"
                     putExtra(Intent.EXTRA_STREAM, uri)
