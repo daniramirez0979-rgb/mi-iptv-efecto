@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         webView.webViewClient=object:WebViewClient(){
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
                 val uri=request.url;val host=uri.host?:return true
-                if(host=="daniramirez0979-rgb.github.io"||host=="edypzlttwcdrvwwcouj.supabase.co"||host=="cdn.jsdelivr.net")return false
+                if(host=="daniramirez0979-rgb.github.io"||host=="edypzlttwcdrvwwvcouj.supabase.co"||host=="cdn.jsdelivr.net")return false
                 if(uri.scheme=="https"){startActivity(Intent(Intent.ACTION_VIEW,uri));return true};return true
             }
         }
