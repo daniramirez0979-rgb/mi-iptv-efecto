@@ -1,5 +1,6 @@
 name: Compilar solo APK Administrador Efecto Limpio con Firebase
 # Rama de trabajo: compilar únicamente el módulo app (Administrador).
+# Build de corrección del canal de notificaciones en segundo plano.
 
 on:
   workflow_dispatch:
