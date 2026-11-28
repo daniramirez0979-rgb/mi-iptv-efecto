@@ -216,11 +216,11 @@ async function ordersList(reset=false){
  const customerIds=[...new Set(rows.map(x=>x.customer_id).filter(Boolean))];
  const [pr,cr]=await Promise.all([
   vendorIds.length?db.from('profiles').select('id,full_name').in('id',vendorIds):Promise.resolve({data:[],error:null}),
-  customerIds.length?db.from('customers').select('id,name,business_name').in('id',customerIds):Promise.resolve({data:[],error:null})
+  customerIds.length?db.from('customers').select('id,name,business_name,address,city,latitude,longitude').in('id',customerIds):Promise.resolve({data:[],error:null})
  ]);
  if(pr.error||cr.error){view.innerHTML='<h2 class="h">Ventas</h2><p class="muted">'+esc(pr.error?.message||cr.error?.message)+'</p>';return}
  const vendors=new Map((pr.data||[]).map(x=>[x.id,x.full_name||'Vendedor']));
- const customersMap=new Map((cr.data||[]).map(x=>[x.id,x.business_name||x.name]));
+ const customersMap=new Map((cr.data||[]).map(x=>[x.id,x]));
  const open=rows.filter(x=>x.vendor_id&&['pending','approved','modified'].includes(x.status)).length;
  view.innerHTML='<div class="row"><h2 class="h">Ventas</h2><div class="row"><button id="newAdminSale">＋ Registrar venta</button><button class="secondary" id="refreshorders">Actualizar</button></div></div><p class="muted">'+open+' pedidos de vendedores esperando entrega y cobro. También podés registrar ventas desde Administración.</p>'+
  (rows.length?'<div style="display:grid;gap:10px;margin-top:12px">'+rows.map(x=>{
