@@ -35,6 +35,32 @@ class MainActivity : Activity() {
 
     private inner class ShareBridge {
         @JavascriptInterface
+        fun setAdminSession(accessToken: String, refreshToken: String): Boolean {
+            return try {
+                val prefs = getSharedPreferences(AdminSalesWorker.PREFS, MODE_PRIVATE)
+                val edit = prefs.edit().putString("access_token", accessToken).putString("refresh_token", refreshToken)
+                if (!prefs.getBoolean("poll_initialized", false)) {
+                    val formatter = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
+                    formatter.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                    edit.putString("last_created_at", formatter.format(java.util.Date())).putBoolean("poll_initialized", true)
+                }
+                edit.apply()
+                AdminSalesWorker.schedule(this@MainActivity)
+                runOnUiThread {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notificationRequestCode)
+                    }
+                }
+                true
+            } catch (_: Exception) { false }
+        }
+
+        @JavascriptInterface
+        fun clearAdminSession(): Boolean {
+            return try { AdminSalesWorker.stop(this@MainActivity); true } catch (_: Exception) { false }
+        }
+
+        @JavascriptInterface
         fun notifySale(orderNumber: String): Boolean {
             return try {
                 runOnUiThread {
