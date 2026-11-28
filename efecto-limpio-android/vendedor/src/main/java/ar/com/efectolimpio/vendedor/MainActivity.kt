@@ -46,7 +46,7 @@ class MainActivity : Activity() {
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private val geoPermissionRequestCode = 7302
-    private val appUrl = "https://daniramirez0979-rgb.github.io/mi-iptv-efecto/efecto-limpio/vendedores/?appver=20261127-share1"
+    private val appUrl = "https://daniramirez0979-rgb.github.io/mi-iptv-efecto/efecto-limpio/vendedores/?appver=20261128-map1"
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,7 +55,7 @@ class MainActivity : Activity() {
         webView.settings.allowFileAccess=false; webView.settings.allowContentAccess=false; webView.settings.javaScriptCanOpenWindowsAutomatically=false
         webView.webChromeClient=object:WebChromeClient(){
             override fun onGeolocationPermissionsShowPrompt(origin:String,callback:GeolocationPermissions.Callback){
-                val trusted=origin.startsWith("https://daniramirez0979-rgb.github.io/")
+                val trusted=(origin=="https://daniramirez0979-rgb.github.io" || origin.startsWith("https://daniramirez0979-rgb.github.io/"))
                 if(!trusted){callback.invoke(origin,false,false);return}
                 val fine=checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
                 val coarse=checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED
