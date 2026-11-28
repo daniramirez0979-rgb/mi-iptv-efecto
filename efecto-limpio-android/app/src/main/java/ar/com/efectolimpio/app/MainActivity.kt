@@ -45,7 +45,8 @@ class MainActivity : Activity() {
                     edit.putString("last_created_at", formatter.format(java.util.Date())).putBoolean("poll_initialized", true)
                 }
                 edit.apply()
-                AdminSalesWorker.schedule(this@MainActivity)
+                androidx.work.WorkManager.getInstance(this@MainActivity).cancelUniqueWork(AdminSalesWorker.UNIQUE_WORK)
+                FcmTokenRegistrar.registerLatest(this@MainActivity)
                 runOnUiThread {
                     if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notificationRequestCode)
