@@ -7,6 +7,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.webkit.GeolocationPermissions
 import android.os.Bundle
+import android.widget.Toast
 import android.os.Build
 import android.util.Base64
 import android.webkit.JavascriptInterface
