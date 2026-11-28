@@ -1,11 +1,16 @@
 package ar.com.efectolimpio.app
 
 import android.annotation.SuppressLint
+import android.Manifest
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
@@ -13,18 +18,37 @@ import android.webkit.*
 import android.widget.*
 import android.graphics.Typeface
 import androidx.core.content.FileProvider
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooserRequestCode = 7101
+    private val notificationRequestCode = 7102
+    private var pendingSaleNumber: String? = null
     private lateinit var status: LinearLayout
     private lateinit var message: TextView
     private lateinit var retry: Button
     private val appUrl = "https://daniramirez0979-rgb.github.io/mi-iptv-efecto/efecto-limpio/?appver=20261128-gps2"
 
     private inner class ShareBridge {
+        @JavascriptInterface
+        fun notifySale(orderNumber: String): Boolean {
+            return try {
+                runOnUiThread {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        pendingSaleNumber = orderNumber
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notificationRequestCode)
+                    } else {
+                        showSaleNotification(orderNumber)
+                    }
+                }
+                true
+            } catch (_: Exception) { false }
+        }
+
         @JavascriptInterface
         fun sharePdf(base64: String, filename: String): Boolean {
             return try {
@@ -116,6 +140,32 @@ class MainActivity : Activity() {
         webView.clearHistory()
         webView.loadUrl(appUrl)
     }
+    private fun showSaleNotification(orderNumber: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel("efecto_sales", "Ventas de Efecto Limpio", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Avisos cuando un vendedor registra una venta"
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+        val notification = NotificationCompat.Builder(this, "efecto_sales")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Efecto Limpio · Nueva venta")
+            .setContentText("Se registró la venta N.º $orderNumber")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("Un vendedor acaba de registrar una venta. Número: $orderNumber"))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(this).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == notificationRequestCode && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            pendingSaleNumber?.let { showSaleNotification(it) }
+            pendingSaleNumber = null
+        }
+    }
+
     private fun showLoading() { status.visibility=View.VISIBLE; message.text="Abriendo el panel de administración…"; retry.visibility=View.GONE }
     private fun showFailure(text:String) { status.visibility=View.VISIBLE; message.text=text; retry.visibility=View.VISIBLE }
     @Deprecated("Deprecated in Android API; retained for compatibility")
