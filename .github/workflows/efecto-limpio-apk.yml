@@ -58,11 +58,13 @@ jobs:
           with open(path, "wb") as f:
               f.write(base64.b64decode(cfg["keystore_base64"], validate=True))
           os.chmod(path, 0o600)
+          print(f"::add-mask::{store_password}")
+          print(f"::add-mask::{cfg['key_password']}")
           with open(os.environ["GITHUB_ENV"], "a") as env:
-              env.write(f"ANDROID_KEYSTORE_PATH={path}\\n")
-              env.write(f"ANDROID_KEYSTORE_PASSWORD={store_password}\\n")
-              env.write(f"ANDROID_KEY_ALIAS={cfg['key_alias']}\\n")
-              env.write(f"ANDROID_KEY_PASSWORD={cfg['key_password']}\\n")
+              env.write(f"ANDROID_KEYSTORE_PATH={path}\n")
+              env.write(f"ANDROID_KEYSTORE_PASSWORD={store_password}\n")
+              env.write(f"ANDROID_KEY_ALIAS={cfg['key_alias']}\n")
+              env.write(f"ANDROID_KEY_PASSWORD={cfg['key_password']}\n")
           PY
 
       - name: Compilar versiones Release firmadas
@@ -79,14 +81,14 @@ jobs:
 
       - name: Preparar nombres de entrega
         run: |
-          cp efecto-limpio-android/app/build/outputs/apk/release/app-release.apk APK-Administrador-Efecto-Limpio-1.0.8.apk
+          cp efecto-limpio-android/app/build/outputs/apk/release/app-release.apk APK-Administrador-Efecto-Limpio-1.0.9.apk
           cp efecto-limpio-android/vendedor/build/outputs/apk/release/vendedor-release.apk APK-Vendedores-Efecto-Limpio-1.0.10.apk
 
       - name: Guardar APK Administrador
         uses: actions/upload-artifact@v4
         with:
-          name: APK-Administrador-Efecto-Limpio-1.0.8
-          path: APK-Administrador-Efecto-Limpio-1.0.8.apk
+          name: APK-Administrador-Efecto-Limpio-1.0.9
+          path: APK-Administrador-Efecto-Limpio-1.0.9.apk
           if-no-files-found: error
           retention-days: 30
 
