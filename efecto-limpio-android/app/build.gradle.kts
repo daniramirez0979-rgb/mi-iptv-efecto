@@ -10,11 +10,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "ar.com.efectolimpio.app"
+        applicationId = "ar.com.efectolimpio.administrador"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.9"
+        versionCode = 1
+        versionName = "1.0.0"
     }
 
     signingConfigs {
