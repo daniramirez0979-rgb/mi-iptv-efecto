@@ -254,7 +254,7 @@ async function monthlyClose(){
   const start=new Date(yy,mm-1,1).toISOString(),end=new Date(yy,mm,1).toISOString();
   view.querySelector('p.muted:last-child').textContent='Calculando cierre…';
   const [or,cr]=await Promise.all([
-   db.from('orders').select('id,order_number,vendor_id,status,total,customer_paid,created_at,deleted_at').gte('created_at',start).lt('created_at',end).is('deleted_at',null).neq('status','cancelled'),
+   db.from('orders').select('id,order_number,vendor_id,status,total,customer_paid,created_at,deleted_at').gte('created_at',start).lt('created_at',end).is('deleted_at',null),
    db.from('vendor_commissions').select('id,order_id,vendor_id,sale_amount,commission_amount,paid_at,voided_at,created_at').gte('created_at',start).lt('created_at',end)
   ]);
   if(or.error||cr.error){view.innerHTML='<h2 class="h">Cierre mensual</h2><p class="muted">No se pudo calcular: '+esc(or.error?.message||cr.error?.message)+'</p>';return}
