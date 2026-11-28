@@ -1,4 +1,4 @@
-name: Compilar APK Efecto Limpio (firma permanente)
+name: Compilar APK nuevas Efecto Limpio (Administrador y Vendedores)
 
 on:
   workflow_dispatch:
@@ -71,35 +71,49 @@ jobs:
               env.write("\n".join(env_lines) + "\n")
           PY
 
-      - name: Compilar versiones Release firmadas
+      - name: Compilar nuevas aplicaciones Release firmadas
         working-directory: efecto-limpio-android
         run: gradle --no-daemon :app:assembleRelease :vendedor:assembleRelease
 
-      - name: Verificar firmas de ambas APK
+      - name: Verificar paquetes y firmas de ambas APK nuevas
         run: |
           set -e
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
-          test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs efecto-limpio-android/app/build/outputs/apk/release/app-release.apk
-          "$APKSIGNER" verify --verbose --print-certs efecto-limpio-android/vendedor/build/outputs/apk/release/vendedor-release.apk
-
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          ADMIN_APK="efecto-limpio-android/app/build/outputs/apk/release/app-release.apk"
+          VENDOR_APK="efecto-limpio-android/vendedor/build/outputs/apk/release/vendedor-release.apk"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$ADMIN_APK"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$VENDOR_APK"
+          ADMIN_PACKAGE="$("$BUILD_TOOLS/aapt" dump badging "$ADMIN_APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          VENDOR_PACKAGE="$("$BUILD_TOOLS/aapt" dump badging "$VENDOR_APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          ADMIN_CERT="$("$BUILD_TOOLS/apksigner" verify --print-certs "$ADMIN_APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1)"
+          VENDOR_CERT="$("$BUILD_TOOLS/apksigner" verify --print-certs "$VENDOR_APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1)"
+          echo "Paquete administrador: $ADMIN_PACKAGE"
+          echo "Paquete vendedores: $VENDOR_PACKAGE"
+          echo "Certificado administrador: $ADMIN_CERT"
+          echo "Certificado vendedores: $VENDOR_CERT"
+          test "$ADMIN_PACKAGE" = "ar.com.efectolimpio.administrador"
+          test "$VENDOR_PACKAGE" = "ar.com.efectolimpio.vendedores"
+          test -n "$ADMIN_CERT"
+          test "$ADMIN_CERT" = "$VENDOR_CERT"
+          echo "Las dos APK nuevas tienen paquetes distintos y la misma firma permanente."
+      
       - name: Preparar nombres de entrega
         run: |
-          cp efecto-limpio-android/app/build/outputs/apk/release/app-release.apk APK-Administrador-Efecto-Limpio-1.0.9.apk
-          cp efecto-limpio-android/vendedor/build/outputs/apk/release/vendedor-release.apk APK-Vendedores-Efecto-Limpio-1.0.10.apk
+          cp efecto-limpio-android/app/build/outputs/apk/release/app-release.apk APK-Administrador-Efecto-Limpio-NUEVA-1.0.0.apk
+          cp efecto-limpio-android/vendedor/build/outputs/apk/release/vendedor-release.apk APK-Vendedores-Efecto-Limpio-NUEVA-1.0.0.apk
 
       - name: Guardar APK Administrador
         uses: actions/upload-artifact@v4
         with:
-          name: APK-Administrador-Efecto-Limpio-1.0.9
-          path: APK-Administrador-Efecto-Limpio-1.0.9.apk
+          name: APK-Administrador-Efecto-Limpio-NUEVA-1.0.0
+          path: APK-Administrador-Efecto-Limpio-NUEVA-1.0.0.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Guardar APK Vendedores
         uses: actions/upload-artifact@v4
         with:
-          name: APK-Vendedores-Efecto-Limpio-1.0.10
-          path: APK-Vendedores-Efecto-Limpio-1.0.10.apk
+          name: APK-Vendedores-Efecto-Limpio-NUEVA-1.0.0
+          path: APK-Vendedores-Efecto-Limpio-NUEVA-1.0.0.apk
           if-no-files-found: error
           retention-days: 30
