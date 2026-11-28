@@ -19,11 +19,14 @@ const db=createClient('https://edypzlttwcdrvwwvcouj.supabase.co','sb_publishable
 const $=id=>document.getElementById(id), login=$('login'), app=$('app'), view=$('view');let customerMap=null,customerMarker=null,customerCoords=null;
 function setCustomerPin(lat,lng){customerCoords={latitude:Number(lat),longitude:Number(lng)};if(customerMap){if(customerMarker)customerMarker.setLatLng([lat,lng]);else customerMarker=L.marker([lat,lng],{draggable:true}).addTo(customerMap);customerMarker.off('dragend').on('dragend',e=>{const p=e.target.getLatLng();setCustomerPin(p.lat,p.lng)});customerMap.setView([lat,lng],17)}const m=$('cmapmsg');if(m)m.textContent='Punto de entrega del cliente marcado: '+Number(lat).toFixed(6)+', '+Number(lng).toFixed(6)+'. Podés mover el pin.'}
 function initCustomerMap(){if(!window.L){$('cmapmsg').textContent='No se pudo cargar el mapa. Revisá la conexión.';return}if(!customerMap){customerMap=L.map('customerMap').setView([-27.36708,-55.89608],13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(customerMap);customerMap.on('click',e=>setCustomerPin(e.latlng.lat,e.latlng.lng))}setTimeout(()=>customerMap.invalidateSize(),180)}const VENDOR_USER_KEY='efecto_limpio_vendor_user';try{const savedVendorUser=localStorage.getItem(VENDOR_USER_KEY);if(savedVendorUser){$('email').value=savedVendorUser;$('rememberUser').checked=true}}catch{}$('rememberUser').addEventListener('change',()=>{try{if($('rememberUser').checked)localStorage.setItem(VENDOR_USER_KEY,$('email').value.trim());else localStorage.removeItem(VENDOR_USER_KEY)}catch{}});$('email').addEventListener('input',()=>{try{if($('rememberUser').checked)localStorage.setItem(VENDOR_USER_KEY,$('email').value.trim())}catch{}});document.querySelectorAll('[data-toggle-password]').forEach(btn=>btn.addEventListener('click',()=>{const field=$(btn.dataset.togglePassword);if(!field)return;const show=field.type==='password';field.type=show?'text':'password';btn.textContent=show?'🙈':'👁';btn.setAttribute('aria-pressed',String(show));btn.setAttribute('aria-label',show?'Ocultar contraseña':'Mostrar contraseña');btn.title=show?'Ocultar contraseña':'Mostrar contraseña'}));
-let me=null, profile=null, products=[], customers=[], cart={}, profileChannel=null, accessTimer=null, checkingAccess=false, pendingDeviceTimer=null;
+let me=null, profile=null, products=[], customers=[], cart={}, profileChannel=null, vendorDataChannel=null, accessTimer=null, checkingAccess=false, pendingDeviceTimer=null;
+const connectionNotice=document.createElement('div');connectionNotice.id='connectionNotice';connectionNotice.style.cssText='display:none;position:fixed;top:0;left:0;right:0;z-index:99999;padding:11px 14px;background:#9f2636;color:#fff;text-align:center;font:700 13px system-ui;box-shadow:0 3px 12px #0003';document.body.appendChild(connectionNotice);
+function updateConnectionNotice(){const offline=!navigator.onLine;connectionNotice.style.display=offline?'block':'none';connectionNotice.textContent=offline?'Sin conexión a internet. No registres pedidos hasta recuperar la conexión.':''}
+window.addEventListener('online',async()=>{updateConnectionNotice();if(me){try{await loadBase();const tab=document.querySelector('[data-tab].on')?.dataset.tab;if(['products','customers','home'].includes(tab))await show(tab)}catch(e){console.error('No se pudo sincronizar la base:',e)}}});window.addEventListener('offline',updateConnectionNotice);updateConnectionNotice();
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0}).format(Number(v||0));
 function msg(el,s,bad=false){el.textContent=s;el.className=bad?'notice bad':'notice'}
-function clearAccessWatch(){if(profileChannel){db.removeChannel(profileChannel);profileChannel=null}if(accessTimer){clearInterval(accessTimer);accessTimer=null}if(pendingDeviceTimer){clearInterval(pendingDeviceTimer);pendingDeviceTimer=null}}
+function clearAccessWatch(){if(profileChannel){db.removeChannel(profileChannel);profileChannel=null}if(vendorDataChannel){db.removeChannel(vendorDataChannel);vendorDataChannel=null}if(accessTimer){clearInterval(accessTimer);accessTimer=null}if(pendingDeviceTimer){clearInterval(pendingDeviceTimer);pendingDeviceTimer=null}}
 async function stopVendorSession(reason){
   me=null;profile=null;clearAccessWatch();
   try{await db.auth.signOut()}catch(_){}
@@ -38,6 +41,7 @@ async function verifyVendorAccess(){
     await stopVendorSession('Tu acceso fue bloqueado o suspendido por la administración. Si necesitás ingresar, comunicate con Efecto Limpio.');
   }else{profile=p}
 }
+function watchVendorData(){if(!me)return;if(vendorDataChannel)db.removeChannel(vendorDataChannel);vendorDataChannel=db.channel('vendor-live-data-'+me.id).on('postgres_changes',{event:'*',schema:'public',table:'products'},async()=>{try{await loadBase();const tab=document.querySelector('[data-tab].on')?.dataset.tab;if(['products','home'].includes(tab))await show(tab)}catch(e){console.error('No se pudo actualizar el catálogo:',e)}}).on('postgres_changes',{event:'*',schema:'public',table:'customers',filter:'created_by=eq.'+me.id},async()=>{try{await loadBase();if(document.querySelector('[data-tab="customers"].on'))await show('customers')}catch(e){console.error('No se pudieron actualizar los clientes:',e)}}).subscribe();}
 function watchVendorAccess(){
   clearAccessWatch();
   profileChannel=db.channel('vendor-access-'+me.id)
@@ -77,11 +81,11 @@ async function gate(session){
  me=session.user;profile=p;
  const approved=await checkDeviceApproval(session);
  if(!approved){me=null;profile=null;return}
- watchVendorAccess();
+ watchVendorAccess();watchVendorData();
  login.classList.add('hidden');$('deviceWait').classList.add('hidden');app.classList.remove('hidden');$('welcome').textContent='Hola, '+(p.full_name||'vendedor');
- await loadBase();await show('home');
+ try{await loadBase();await show('home')}catch(e){view.innerHTML='<h2 class="h">No se pudo sincronizar</h2><p class="muted">'+esc(e.message||'Error de conexión')+'</p><button id="retryBase" class="wide">Reintentar conexión</button>';const retry=$('retryBase');if(retry)retry.onclick=async()=>{retry.disabled=true;try{await loadBase();await show('home')}catch(err){view.querySelector('p').textContent=err.message||'Error de conexión'}finally{retry.disabled=false}}}
 }
-async function loadBase(){const [p,c]=await Promise.all([db.from('products').select('id,name,description,unit,price,retail_price,wholesale_price,image_url').eq('active',true).order('sort_order'),db.from('customers').select('id,name,business_name,phone,whatsapp,city,address,notes').order('created_at',{ascending:false})]);products=p.data||[];customers=c.data||[]}
+async function loadBase(){const [p,c]=await Promise.all([db.from('products').select('id,name,description,unit,price,retail_price,wholesale_price,image_url').eq('active',true).order('sort_order'),db.from('customers').select('id,name,business_name,phone,whatsapp,city,address,notes').order('created_at',{ascending:false})]);if(p.error||c.error)throw new Error(p.error?.message||c.error?.message||'No se pudieron cargar los datos');products=p.data||[];customers=c.data||[]}
 function nav(tab){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab))}
 
 async function catalogPanel(){
