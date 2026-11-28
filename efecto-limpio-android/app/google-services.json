@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "796719203636",
+    "project_id": "efecto-limpio",
+    "storage_bucket": "efecto-limpio.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:796719203636:android:ac77e4de227a165ded9161",
+        "android_client_info": {
+          "package_name": "ar.com.efectolimpio.administrador"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyBZa1XkTWtcbyPu41vHZ7uF12eaMORIcxs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
