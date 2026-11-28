@@ -17,7 +17,7 @@ import java.net.URLEncoder
 class AdminSalesWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     companion object {
         const val PREFS = "efecto_admin_notifications"
-        const val BASE = "https://edypzlttwcdrvwwcouj.supabase.co"
+        const val BASE = "https://edypzlttwcdrvwwvcouj.supabase.co"
         const val API_KEY = "sb_publishable_C0w7aVDR9t3WiiWH5ejfDw_8xWw4atg"
         const val UNIQUE_WORK = "efecto_admin_sales_poll"
         fun schedule(context: Context) {
