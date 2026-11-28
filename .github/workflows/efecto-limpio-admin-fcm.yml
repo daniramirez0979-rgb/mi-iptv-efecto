@@ -2,6 +2,11 @@ name: Compilar solo APK Administrador Efecto Limpio con Firebase
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/efecto-limpio-admin-fcm]
+    paths:
+      - 'efecto-limpio-android/**'
+      - '.github/workflows/efecto-limpio-admin-fcm.yml'
 
 permissions:
   contents: read
