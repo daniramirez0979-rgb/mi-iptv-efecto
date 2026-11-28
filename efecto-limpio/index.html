@@ -121,6 +121,43 @@ async function commissionList(reset=false){
   await commissionList();
  };
 }
+async function adminSaleForm(){
+ document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab==='orders'));
+ view.onclick=null;
+ view.innerHTML='<h2 class="h">＋ Registrar venta</h2><p class="muted">Cargá una venta desde Administración. Podés registrarla como venta propia o asignarla a un vendedor.</p><p class="muted">Cargando productos, clientes y vendedores…</p>';
+ const [pr,cr,vr]=await Promise.all([
+  db.from('products').select('id,name,unit,price,retail_price,wholesale_price').eq('active',true).order('sort_order'),
+  db.from('customers').select('id,name,business_name,city').order('name'),
+  db.from('profiles').select('id,full_name').eq('role','vendor').eq('active',true).eq('access_status','active').order('full_name')
+ ]);
+ if(pr.error||cr.error||vr.error){view.innerHTML='<h2 class="h">Registrar venta</h2><p class="muted">No se pudieron cargar los datos: '+esc(pr.error?.message||cr.error?.message||vr.error?.message)+'</p><button id="backSales" class="secondary">Volver a ventas</button>'; $('backSales').onclick=()=>ordersList(true);return}
+ const products=pr.data||[],customers=cr.data||[],vendors=vr.data||[];
+ if(!products.length){view.innerHTML='<h2 class="h">Registrar venta</h2><p class="muted">No hay productos activos para vender. Revisá la sección Productos.</p><button id="backSales" class="secondary">Volver a ventas</button>';$('backSales').onclick=()=>ordersList(true);return}
+ view.innerHTML='<div class="row"><h2 class="h">＋ Registrar venta</h2><button class="secondary" id="backSales">Volver a ventas</button></div>'+
+ '<p class="muted">Elegí el cliente, agregá cantidades y confirmá. La venta se registra como cobrada y entregada.</p>'+
+ '<div class="formgrid"><div class="full"><label>Cliente</label><select id="adminSaleCustomer"><option value="">Venta sin cliente registrado</option>'+customers.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.business_name||c.name)+(c.city?' · '+esc(c.city):'')+'</option>').join('')+'</select></div>'+
+ '<div class="full"><label>¿A quién corresponde la venta?</label><select id="adminSaleVendor"><option value="">Venta propia de Efecto Limpio (sin comisión)</option>'+vendors.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.full_name||'Vendedor')+'</option>').join('')+'</select><p class="muted">Si elegís un vendedor, la venta queda asignada a su cuenta y se calcula su comisión automáticamente.</p></div></div>'+
+ '<h3 style="margin:18px 0 8px">Productos y cantidades</h3><div style="display:grid;gap:8px">'+products.map(p=>'<article style="display:flex;align-items:center;gap:12px;padding:11px;background:#f5fbff;border:1px solid #c7e5f5;border-radius:12px"><div style="flex:1;min-width:0"><b>'+esc(p.name)+'</b><div class="muted">Minorista '+money(p.retail_price??p.price)+(p.wholesale_price!=null?' · Mayorista '+money(p.wholesale_price):'')+'</div></div><div style="width:105px;flex:none"><label style="margin:0 0 4px">Cantidad</label><input class="admin-sale-qty" data-id="'+esc(p.id)+'" data-price="'+Number(p.retail_price??p.price)||0+'" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div></article>').join('')+'</div>'+
+ '<div class="card" style="margin-top:14px"><div class="row"><b>Total estimado minorista</b><b id="adminSaleEstimate" style="font-size:22px;color:#075985">'+money(0)+'</b></div><p class="muted">El servidor confirma el precio final y aplica automáticamente la tarifa mayorista si corresponde.</p></div>'+
+ '<label>Observaciones (opcional)</label><textarea id="adminSaleNotes" rows="2" style="width:100%;padding:12px;border:1px solid #cbdde7;border-radius:10px;font:inherit"></textarea>'+
+ '<button id="adminSaleSubmit" class="wide">✓ Registrar venta cobrada</button><p id="adminSaleMsg" class="notice"></p>';
+ $('backSales').onclick=()=>ordersList(true);
+ const qtyFields=[...view.querySelectorAll('.admin-sale-qty')];
+ const recalc=()=>{const total=qtyFields.reduce((sum,x)=>sum+Math.max(0,Number(x.value)||0)*Number(x.dataset.price||0),0);$('adminSaleEstimate').textContent=money(total)};
+ qtyFields.forEach(x=>x.addEventListener('input',recalc));
+ $('adminSaleSubmit').onclick=async()=>{
+  const items=qtyFields.filter(x=>Number(x.value)>0).map(x=>({product_id:x.dataset.id,quantity:Number(x.value)}));
+  if(!navigator.onLine){$('adminSaleMsg').textContent='Sin internet. Conectate antes de registrar la venta.';return}
+  if(!items.length){$('adminSaleMsg').textContent='Agregá al menos un producto.';return}
+  const btn=$('adminSaleSubmit');btn.disabled=true;btn.textContent='Registrando…';$('adminSaleMsg').textContent='Guardando la venta en la base online…';
+  const {data,error}=await db.rpc('admin_create_completed_sale',{p_customer_id:$('adminSaleCustomer').value||null,p_vendor_id:$('adminSaleVendor').value||null,p_items:items,p_notes:$('adminSaleNotes').value.trim()||null});
+  btn.disabled=false;btn.textContent='✓ Registrar venta cobrada';
+  if(error){$('adminSaleMsg').textContent='No se pudo registrar: '+error.message;return}
+  const sale=Array.isArray(data)?data[0]:data;
+  view.innerHTML='<h2 class="h">¡Venta registrada!</h2><p>Venta N.º <b>'+esc(sale.order_number)+'</b></p><p>Importe confirmado: <b style="font-size:22px;color:#075985">'+money(sale.total)+'</b></p><p class="muted">'+(sale.vendor_id?'La venta quedó asignada al vendedor y su comisión se generó automáticamente.':'Venta propia de Efecto Limpio, sin comisión de vendedor.')+'</p><button id="backSales" class="secondary">Volver a ventas</button><button id="anotherSale" class="wide">＋ Cargar otra venta</button>';
+  $('backSales').onclick=()=>ordersList(true);$('anotherSale').onclick=()=>adminSaleForm();
+ };
+}
 async function ordersList(reset=false){
   if(reset)ordersLimit=200;
  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab==='orders'));
@@ -139,14 +176,14 @@ async function ordersList(reset=false){
  const vendors=new Map((pr.data||[]).map(x=>[x.id,x.full_name||'Vendedor']));
  const customersMap=new Map((cr.data||[]).map(x=>[x.id,x.business_name||x.name]));
  const open=rows.filter(x=>x.vendor_id&&['pending','approved','modified'].includes(x.status)).length;
- view.innerHTML='<div class="row"><h2 class="h">Ventas</h2><button class="secondary" id="refreshorders">Actualizar</button></div><p class="muted">'+open+' pedidos de vendedores esperando entrega y cobro.</p>'+
+ view.innerHTML='<div class="row"><h2 class="h">Ventas</h2><div class="row"><button id="newAdminSale">＋ Registrar venta</button><button class="secondary" id="refreshorders">Actualizar</button></div></div><p class="muted">'+open+' pedidos de vendedores esperando entrega y cobro. También podés registrar ventas desde Administración.</p>'+
  (rows.length?'<div style="display:grid;gap:10px;margin-top:12px">'+rows.map(x=>{
   const canComplete=!!x.vendor_id&&['pending','approved','modified'].includes(x.status);
   const statusLabel=({draft:'Borrador',pending:'Pendiente',approved:'Aprobada',modified:'Modificada',rejected:'Rechazada',completed:'Completada · cobrada y entregada',cancel_requested:'Cancelación solicitada',cancelled:'Cancelada'})[x.status]||x.status;
   return '<article style="padding:13px;border:1px solid #c7e5f5;background:#f5fbff;border-radius:13px"><div class="row" style="align-items:flex-start"><div style="min-width:0;flex:1"><b style="color:#075985">Venta N.º '+esc(x.order_number)+'</b><div class="muted">'+new Date(x.created_at).toLocaleString('es-AR')+'</div></div><b style="font-size:12px">'+esc(statusLabel)+'</b></div><div style="margin-top:8px"><b>'+esc(vendors.get(x.vendor_id)||'Venta de administración')+'</b><div class="muted">'+esc(customersMap.get(x.customer_id)||(x.customer_id?'Cliente':'Venta fuera de cliente'))+'</div></div><div class="row" style="margin-top:10px"><span>'+(x.is_wholesale?'MAYORISTA':'MINORISTA')+'</span><b style="font-size:18px">'+money(x.total)+'</b></div>'+
   (x.status==='completed'?'<p class="muted" style="margin:8px 0 0">Cliente: '+(x.customer_paid?'Cobrado':'Revisar cobro')+' · Entrega confirmada.</p>':canComplete?'<button class="complete-order" data-id="'+esc(x.id)+'" style="width:100%;margin-top:11px">✓ Cobrado y entregado · generar comisión</button>':'')+'</article>';
  }).join('')+'</div>':'<p class="muted">Todavía no hay ventas registradas.</p>')+'<p class="muted">Mostrando '+rows.length+' ventas'+(rows.length===ordersLimit?' (puede haber más).':' (todas las disponibles).')+'</p>'+(rows.length===ordersLimit?'<button class="secondary" id="moreorders" style="width:100%;margin-top:10px">Ver 200 ventas más</button>':'');
- $('refreshorders').onclick=()=>ordersList(true);
+ $('refreshorders').onclick=()=>ordersList(true);$('newAdminSale').onclick=()=>adminSaleForm();
   if($('moreorders'))$('moreorders').onclick=()=>{ordersLimit+=200;ordersList();};
  view.onclick=async e=>{
   const b=e.target.closest('.complete-order');if(!b)return;
