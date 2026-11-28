@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Color
 import android.net.Uri
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.os.Bundle
 import android.util.Base64
@@ -17,12 +19,15 @@ import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private var pendingGeoOrigin: String? = null
+    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    private val geoPermissionRequestCode = 7301
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooserRequestCode = 7101
     private lateinit var status: LinearLayout
     private lateinit var message: TextView
     private lateinit var retry: Button
-    private val appUrl = "https://daniramirez0979-rgb.github.io/mi-iptv-efecto/efecto-limpio/?appver=20261127-cleanup1"
+    private val appUrl = "https://daniramirez0979-rgb.github.io/mi-iptv-efecto/efecto-limpio/?appver=20261128-gps2"
 
     private inner class ShareBridge {
         @JavascriptInterface
@@ -81,6 +86,7 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(ShareBridge(), "EfectoNative")
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
+        webView.settings.setGeolocationEnabled(true)
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
         webView.settings.javaScriptCanOpenWindowsAutomatically = false
@@ -88,6 +94,16 @@ class MainActivity : Activity() {
         webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
         webView.clearCache(true)
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                val trusted = origin == "https://daniramirez0979-rgb.github.io"
+                if (!trusted) { callback.invoke(origin, false, false); return }
+                val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (fine || coarse) { callback.invoke(origin, true, false); return }
+                pendingGeoOrigin = origin
+                pendingGeoCallback = callback
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), geoPermissionRequestCode)
+            }
             override fun onShowFileChooser(view: WebView, filePathCallback: ValueCallback<Array<Uri>>, fileChooserParams: FileChooserParams): Boolean {
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = filePathCallback
@@ -126,5 +142,16 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API; retained for compatibility")
     override fun onBackPressed() { if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed() }
     override fun onSaveInstanceState(outState:Bundle) { if (::webView.isInitialized) webView.saveState(outState); super.onSaveInstanceState(outState) }
-    override fun onDestroy() { filePathCallback?.onReceiveValue(null); filePathCallback=null; if (::webView.isInitialized) webView.destroy(); super.onDestroy() }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == geoPermissionRequestCode) {
+            val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", granted, false)
+            pendingGeoCallback = null
+            pendingGeoOrigin = null
+            if (!granted) Toast.makeText(this, "Habilitá el permiso de ubicación para guardar el domicilio con GPS.", Toast.LENGTH_LONG).show()
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+    override fun onDestroy() { pendingGeoCallback?.invoke(pendingGeoOrigin ?: "", false, false); pendingGeoCallback=null; pendingGeoOrigin=null; filePathCallback?.onReceiveValue(null); filePathCallback=null; if (::webView.isInitialized) webView.destroy(); super.onDestroy() }
 }
