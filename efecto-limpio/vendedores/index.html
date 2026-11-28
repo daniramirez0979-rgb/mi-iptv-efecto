@@ -115,8 +115,7 @@ async function gate(session){
  watchVendorAccess();watchVendorData();
  login.classList.add('hidden');$('deviceWait').classList.add('hidden');app.classList.remove('hidden');$('welcome').textContent='Hola, '+(p.full_name||'vendedor');
  try{await loadBase();await show('home')}catch(e){view.innerHTML='<h2 class="h">No se pudo sincronizar</h2><p class="muted">'+esc(e.message||'Error de conexión')+'</p><button id="retryBase" class="wide">Reintentar conexión</button>';const retry=$('retryBase');if(retry)retry.onclick=async()=>{retry.disabled=true;try{await loadBase();await show('home')}catch(err){view.querySelector('p').textContent=err.message||'Error de conexión'}finally{retry.disabled=false}}}
-}
- }finally{gateInProgress=false}
+}finally{gateInProgress=false}
 }
 async function loadBase(){const [p,c]=await Promise.all([db.from('products').select('id,name,description,unit,price,retail_price,wholesale_price,image_url').eq('active',true).order('sort_order'),db.from('customers').select('id,name,business_name,phone,whatsapp,city,address,latitude,longitude,notes').order('created_at',{ascending:false})]);if(p.error||c.error)throw new Error(p.error?.message||c.error?.message||'No se pudieron cargar los datos');products=p.data||[];customers=c.data||[]}
 function nav(tab){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab))}
