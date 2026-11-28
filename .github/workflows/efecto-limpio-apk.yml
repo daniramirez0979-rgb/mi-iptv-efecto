@@ -1,4 +1,5 @@
-name: Compilar APK Efecto Limpio
+name: Compilar APK Efecto Limpio (firma permanente)
+
 on:
   workflow_dispatch:
   push:
@@ -6,37 +7,85 @@ on:
     paths:
       - "efecto-limpio-android/**"
       - ".github/workflows/efecto-limpio-apk.yml"
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - name: Obtener proyecto
         uses: actions/checkout@v4
+
       - name: Preparar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Preparar Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Preparar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Compilar APK administrador y vendedor
+
+      - name: Preparar firma privada
+        env:
+          ANDROID_SIGNING_JSON: ${{ secrets.ANDROID_SIGNING_JSON }}
+        run: |
+          python3 - <<'PY'
+          import os, json, base64
+          raw = os.environ.get("ANDROID_SIGNING_JSON", "")
+          if not raw:
+              raise SystemExit("Falta el secreto ANDROID_SIGNING_JSON en GitHub Actions.")
+          cfg = json.loads(raw)
+          required = ("keystore_base64", "store_password", "key_alias", "key_password")
+          missing = [key for key in required if not cfg.get(key)]
+          if missing:
+              raise SystemExit("El secreto ANDROID_SIGNING_JSON está incompleto.")
+          path = os.path.join(os.environ["RUNNER_TEMP"], "efecto-limpio-release.p12")
+          with open(path, "wb") as f:
+              f.write(base64.b64decode(cfg["keystore_base64"], validate=True))
+          os.chmod(path, 0o600)
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"ANDROID_KEYSTORE_PATH={path}\\n")
+              env.write(f"ANDROID_KEYSTORE_PASSWORD={cfg['store_password']}\\n")
+              env.write(f"ANDROID_KEY_ALIAS={cfg['key_alias']}\\n")
+              env.write(f"ANDROID_KEY_PASSWORD={cfg['key_password']}\\n")
+          PY
+
+      - name: Compilar versiones Release firmadas
         working-directory: efecto-limpio-android
-        run: gradle --no-daemon :app:assembleDebug :vendedor:assembleDebug
-      - name: Preparar nombre claro del APK administrador
-        run: cp efecto-limpio-android/app/build/outputs/apk/debug/app-debug.apk efecto-limpio-android/app/build/outputs/apk/debug/APK-Administrador-Efecto-Limpio.apk
+        run: gradle --no-daemon :app:assembleRelease :vendedor:assembleRelease
+
+      - name: Verificar firmas de ambas APK
+        run: |
+          set -e
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs efecto-limpio-android/app/build/outputs/apk/release/app-release.apk
+          "$APKSIGNER" verify --verbose --print-certs efecto-limpio-android/vendedor/build/outputs/apk/release/vendedor-release.apk
+
+      - name: Preparar nombres de entrega
+        run: |
+          cp efecto-limpio-android/app/build/outputs/apk/release/app-release.apk APK-Administrador-Efecto-Limpio-1.0.8.apk
+          cp efecto-limpio-android/vendedor/build/outputs/apk/release/vendedor-release.apk APK-Vendedores-Efecto-Limpio-1.0.10.apk
+
       - name: Guardar APK Administrador
         uses: actions/upload-artifact@v4
         with:
-          name: APK-Administrador-Efecto-Limpio
-          path: efecto-limpio-android/app/build/outputs/apk/debug/APK-Administrador-Efecto-Limpio.apk
+          name: APK-Administrador-Efecto-Limpio-1.0.8
+          path: APK-Administrador-Efecto-Limpio-1.0.8.apk
           if-no-files-found: error
-      - name: Guardar APK Vendedor
+          retention-days: 30
+
+      - name: Guardar APK Vendedores
         uses: actions/upload-artifact@v4
         with:
-          name: APK-Vendedor-Efecto-Limpio
-          path: efecto-limpio-android/vendedor/build/outputs/apk/debug/vendedor-debug.apk
+          name: APK-Vendedores-Efecto-Limpio-1.0.10
+          path: APK-Vendedores-Efecto-Limpio-1.0.10.apk
           if-no-files-found: error
+          retention-days: 30
