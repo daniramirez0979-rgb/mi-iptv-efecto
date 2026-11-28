@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "efecto-limpio-android/**"
+      - "efecto-limpio/**"
       - ".github/workflows/efecto-limpio-apk.yml"
 
 permissions:
