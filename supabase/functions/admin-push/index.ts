@@ -48,9 +48,15 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === "sale") {
-    const expected = Deno.env.get("EFFECTO_PUSH_WEBHOOK_SECRET");
     const supplied = req.headers.get("x-efecto-push-secret");
-    if (!expected || !supplied || supplied !== expected) return json({ error: "No autorizado" }, 401);
+    const { data: webhookConfig, error: webhookError } = await db
+      .from("admin_push_webhook_config")
+      .select("webhook_secret")
+      .eq("id", true)
+      .maybeSingle();
+    if (webhookError || !webhookConfig?.webhook_secret || !supplied || supplied !== webhookConfig.webhook_secret) {
+      return json({ error: "No autorizado" }, 401);
+    }
     const raw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
     if (!raw) return json({ error: "Falta configurar la credencial Firebase Admin SDK" }, 503);
     let sa: Record<string, string>;
