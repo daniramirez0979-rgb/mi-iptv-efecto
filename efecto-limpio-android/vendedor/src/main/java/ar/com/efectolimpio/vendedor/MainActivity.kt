@@ -47,7 +47,7 @@ class MainActivity : Activity() {
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private val geoPermissionRequestCode = 7302
-    private val appUrl = "https://daniramirez0979-rgb.github.io/mi-iptv-efecto/efecto-limpio/vendedores/?appver=20261128-map1"
+    private val appUrl = "https://daniramirez0979-rgb.github.io/mi-iptv-efecto/efecto-limpio/vendedores/?appver=20261128-gps2"
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,7 +79,7 @@ class MainActivity : Activity() {
             val granted=grantResults.any{it==PackageManager.PERMISSION_GRANTED}
             pendingGeoCallback?.invoke(pendingGeoOrigin ?: "",granted,false)
             pendingGeoCallback=null;pendingGeoOrigin=null
-            if(!granted)Toast.makeText(this,"Sin permiso de ubicación. Podés marcar el domicilio manualmente en el mapa.",Toast.LENGTH_LONG).show()
+            if(!granted)Toast.makeText(this,"Sin permiso de ubicación. Habilitá el GPS para registrar el domicilio actual del cliente.",Toast.LENGTH_LONG).show()
             return
         }
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
