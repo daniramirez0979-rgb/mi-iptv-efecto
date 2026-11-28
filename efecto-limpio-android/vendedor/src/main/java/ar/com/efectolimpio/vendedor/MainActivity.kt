@@ -36,7 +36,7 @@ class MainActivity : Activity() {
                 val dir=File(cacheDir,"shared").apply { mkdirs() }
                 val safeName=filename.replace(Regex("[^A-Za-z0-9._-]"),"-").let { if(it.endsWith(".pdf")) it else "$it.pdf" }
                 val file=File(dir,safeName); file.writeBytes(Base64.decode(base64,Base64.DEFAULT))
-                val uri=FileProvider.getUriForFile(this@MainActivity,"ar.com.efectolimpio.vendedor.fileprovider",file)
+                val uri=FileProvider.getUriForFile(this@MainActivity,"ar.com.efectolimpio.vendedores.fileprovider",file)
                 val send=Intent(Intent.ACTION_SEND).apply { type="application/pdf"; putExtra(Intent.EXTRA_STREAM,uri); clipData=android.content.ClipData.newUri(contentResolver,"Catálogo Efecto Limpio",uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 runOnUiThread { startActivity(Intent.createChooser(send,"Compartir catálogo por WhatsApp")) }
                 true
@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         webView.webViewClient=object:WebViewClient(){
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
                 val uri=request.url;val host=uri.host?:return true
-                if(host=="daniramirez0979-rgb.github.io"||host=="edypzlttwcdrvwwvcouj.supabase.co"||host=="cdn.jsdelivr.net")return false
+                if(host=="daniramirez0979-rgb.github.io"||host=="edypzlttwcdrvwwcouj.supabase.co"||host=="cdn.jsdelivr.net")return false
                 if(uri.scheme=="https"){startActivity(Intent(Intent.ACTION_VIEW,uri));return true};return true
             }
         }
