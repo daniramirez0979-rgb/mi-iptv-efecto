@@ -25,10 +25,12 @@ jobs:
           java-version: "17"
 
       - name: Preparar Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
 
       - name: Instalar componentes Android
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Preparar Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -54,10 +56,10 @@ jobs:
               f.write(base64.b64decode(cfg["keystore_base64"], validate=True))
           os.chmod(path, 0o600)
           with open(os.environ["GITHUB_ENV"], "a") as env:
-              env.write(f"ANDROID_KEYSTORE_PATH={path}\n")
-              env.write(f"ANDROID_KEYSTORE_PASSWORD={cfg['store_password']}\n")
-              env.write(f"ANDROID_KEY_ALIAS={cfg['key_alias']}\n")
-              env.write(f"ANDROID_KEY_PASSWORD={cfg['key_password']}\n")
+              env.write(f"ANDROID_KEYSTORE_PATH={path}\\n")
+              env.write(f"ANDROID_KEYSTORE_PASSWORD={cfg['store_password']}\\n")
+              env.write(f"ANDROID_KEY_ALIAS={cfg['key_alias']}\\n")
+              env.write(f"ANDROID_KEY_PASSWORD={cfg['key_password']}\\n")
           PY
 
       - name: Compilar versiones Release firmadas
