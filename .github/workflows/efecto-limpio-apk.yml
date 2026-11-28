@@ -60,11 +60,14 @@ jobs:
           os.chmod(path, 0o600)
           print(f"::add-mask::{store_password}")
           print(f"::add-mask::{cfg['key_password']}")
-          with open(os.environ["GITHUB_ENV"], "a") as env:
-              env.write(f"ANDROID_KEYSTORE_PATH={path}\n")
-              env.write(f"ANDROID_KEYSTORE_PASSWORD={store_password}\n")
-              env.write(f"ANDROID_KEY_ALIAS={cfg['key_alias']}\n")
-              env.write(f"ANDROID_KEY_PASSWORD={cfg['key_password']}\n")
+          env_lines = [
+              "ANDROID_KEYSTORE_PATH=" + path,
+              "ANDROID_KEYSTORE_PASSWORD=" + store_password,
+              "ANDROID_KEY_ALIAS=" + cfg["key_alias"],
+              "ANDROID_KEY_PASSWORD=" + cfg["key_password"],
+          ]
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write("\n".join(env_lines) + "\n")
           PY
 
       - name: Compilar versiones Release firmadas
