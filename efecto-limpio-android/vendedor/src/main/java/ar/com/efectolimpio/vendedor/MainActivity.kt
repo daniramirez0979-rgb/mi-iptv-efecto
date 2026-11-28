@@ -76,7 +76,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
         if(requestCode==geoPermissionRequestCode){
             val granted=grantResults.any{it==PackageManager.PERMISSION_GRANTED}
-            pendingGeoCallback?.invoke(pendingGeoOrigin,granted,false)
+            pendingGeoCallback?.invoke(pendingGeoOrigin ?: "",granted,false)
             pendingGeoCallback=null;pendingGeoOrigin=null
             if(!granted)Toast.makeText(this,"Sin permiso de ubicación. Podés marcar el domicilio manualmente en el mapa.",Toast.LENGTH_LONG).show()
             return
