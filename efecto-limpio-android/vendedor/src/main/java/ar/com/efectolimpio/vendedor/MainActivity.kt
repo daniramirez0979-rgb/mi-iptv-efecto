@@ -3,6 +3,9 @@ package ar.com.efectolimpio.vendedor
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.webkit.GeolocationPermissions
 import android.os.Bundle
 import android.os.Build
 import android.util.Base64
@@ -40,13 +43,27 @@ class MainActivity : Activity() {
         }
     }
     private lateinit var webView: WebView
-    private val appUrl = "https://daniramirez0979-rgb.github.io/mi-iptv-efecto/efecto-limpio/vendedores/?appver=20261127-share1"
+    private var pendingGeoOrigin: String? = null
+    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    private val geoPermissionRequestCode = 7302
+    private val appUrl = "https://daniramirez0979-rgb.github.io/mi-iptv-efecto/efecto-limpio/vendedores/?appver=20261128-map1"
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         webView=WebView(this); webView.settings.javaScriptEnabled=true; webView.addJavascriptInterface(DeviceBridge(),"EfectoDevice")
-        webView.settings.domStorageEnabled=true; webView.settings.databaseEnabled=true; webView.settings.cacheMode=android.webkit.WebSettings.LOAD_NO_CACHE; webView.clearCache(true)
-        webView.settings.allowFileAccess=false; webView.settings.allowContentAccess=false; webView.settings.javaScriptCanOpenWindowsAutomatically=false; webView.webChromeClient=WebChromeClient()
+        webView.settings.domStorageEnabled=true; webView.settings.databaseEnabled=true; webView.settings.setGeolocationEnabled(true); webView.settings.cacheMode=android.webkit.WebSettings.LOAD_NO_CACHE; webView.clearCache(true)
+        webView.settings.allowFileAccess=false; webView.settings.allowContentAccess=false; webView.settings.javaScriptCanOpenWindowsAutomatically=false
+        webView.webChromeClient=object:WebChromeClient(){
+            override fun onGeolocationPermissionsShowPrompt(origin:String,callback:GeolocationPermissions.Callback){
+                val trusted=(origin=="https://daniramirez0979-rgb.github.io" || origin.startsWith("https://daniramirez0979-rgb.github.io/"))
+                if(!trusted){callback.invoke(origin,false,false);return}
+                val fine=checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+                val coarse=checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED
+                if(fine||coarse){callback.invoke(origin,true,false);return}
+                pendingGeoOrigin=origin;pendingGeoCallback=callback
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION),geoPermissionRequestCode)
+            }
+        }
         webView.webViewClient=object:WebViewClient(){
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
                 val uri=request.url;val host=uri.host?:return true
@@ -55,6 +72,16 @@ class MainActivity : Activity() {
             }
         }
         setContentView(webView);if(savedInstanceState==null)webView.loadUrl(appUrl)else webView.restoreState(savedInstanceState)
+    }
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+        if(requestCode==geoPermissionRequestCode){
+            val granted=grantResults.any{it==PackageManager.PERMISSION_GRANTED}
+            pendingGeoCallback?.invoke(pendingGeoOrigin,granted,false)
+            pendingGeoCallback=null;pendingGeoOrigin=null
+            if(!granted)Toast.makeText(this,"Sin permiso de ubicación. Podés marcar el domicilio manualmente en el mapa.",Toast.LENGTH_LONG).show()
+            return
+        }
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
     }
     @Deprecated("Deprecated in Android API; retained for compatibility")
     override fun onBackPressed(){if(::webView.isInitialized&&webView.canGoBack())webView.goBack()else super.onBackPressed()}
