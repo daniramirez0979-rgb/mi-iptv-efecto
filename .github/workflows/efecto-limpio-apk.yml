@@ -47,7 +47,10 @@ jobs:
           if not raw:
               raise SystemExit("Falta el secreto ANDROID_SIGNING_JSON en GitHub Actions.")
           cfg = json.loads(raw)
-          required = ("keystore_base64", "store_password", "key_alias", "key_password")
+          required = ("keystore_base64", "key_alias", "key_password")
+          store_password = cfg.get("store_password") or cfg.get("keystore_password")
+          if not store_password:
+              raise SystemExit("El secreto no contiene la contraseña del almacén.")
           missing = [key for key in required if not cfg.get(key)]
           if missing:
               raise SystemExit("El secreto ANDROID_SIGNING_JSON está incompleto.")
@@ -57,7 +60,7 @@ jobs:
           os.chmod(path, 0o600)
           with open(os.environ["GITHUB_ENV"], "a") as env:
               env.write(f"ANDROID_KEYSTORE_PATH={path}\\n")
-              env.write(f"ANDROID_KEYSTORE_PASSWORD={cfg['store_password']}\\n")
+              env.write(f"ANDROID_KEYSTORE_PASSWORD={store_password}\\n")
               env.write(f"ANDROID_KEY_ALIAS={cfg['key_alias']}\\n")
               env.write(f"ANDROID_KEY_PASSWORD={cfg['key_password']}\\n")
           PY
