@@ -46,6 +46,7 @@ class MainActivity : Activity() {
                 }
                 edit.apply()
                 AdminSalesWorker.schedule(this@MainActivity)
+                FcmTokenRegistrar.registerLatest(this@MainActivity)
                 runOnUiThread {
                     if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notificationRequestCode)
