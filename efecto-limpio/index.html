@@ -127,7 +127,7 @@ async function adminSaleForm(){
  view.innerHTML='<h2 class="h">＋ Registrar venta</h2><p class="muted">Cargá una venta desde Administración. Se guardará en Ventas y en el cierre del mes correspondiente.</p><p class="muted">Cargando productos, clientes y vendedores…</p>';
  const [pr,cr,vr]=await Promise.all([
   db.from('products').select('id,name,unit,price,retail_price,wholesale_price,image_url').eq('active',true).order('sort_order',{ascending:true}),
-  db.from('customers').select('id,name,business_name,city').order('name',{ascending:true}),
+  db.from('customers').select('id,name,business_name,city,address,latitude,longitude').order('name',{ascending:true}),
   db.from('profiles').select('id,full_name').eq('role','vendor').eq('active',true).eq('access_status','active').order('full_name',{ascending:true})
  ]);
  if(pr.error||cr.error||vr.error){
@@ -148,7 +148,7 @@ async function adminSaleForm(){
  view.innerHTML='<div class="row"><h2 class="h">＋ Registrar venta</h2><button class="secondary" id="backSales">Volver a ventas</button></div>'+
  '<p class="muted">Elegí un cliente existente o creá uno nuevo. La venta quedará registrada y sumará al cierre mensual.</p>'+
  '<div class="card" style="margin:12px 0"><label for="adminSaleCustomer">Cliente</label><select id="adminSaleCustomer"><option value="">— Venta directa sin cliente asociado —</option>'+customers.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.business_name||c.name)+(c.city?' · '+esc(c.city):'')+'</option>').join('')+'<option value="__new__">＋ Otro cliente · Crear cliente nuevo</option></select>'+
- '<div id="adminSaleNewCustomer" class="hidden" style="margin-top:12px;padding:12px;background:#f1f9ff;border:1px solid #c7e5f5;border-radius:12px"><b>Nuevo cliente</b><label for="adminSaleNewName">Nombre del cliente *</label><input id="adminSaleNewName" placeholder="Nombre y apellido o comercio" maxlength="120"><label for="adminSaleNewBusiness">Nombre del comercio (opcional)</label><input id="adminSaleNewBusiness" placeholder="Comercio / negocio" maxlength="120"><div class="formgrid"><div><label for="adminSaleNewPhone">Teléfono / WhatsApp</label><input id="adminSaleNewPhone" type="tel" placeholder="376…"></div><div><label for="adminSaleNewCity">Localidad</label><input id="adminSaleNewCity" placeholder="Posadas…"></div><div class="full"><label for="adminSaleNewAddress">Dirección de entrega</label><input id="adminSaleNewAddress" placeholder="Calle, número, barrio"></div></div><p class="muted">El cliente se guarda en la agenda de clientes para próximas ventas.</p></div></div>'+
+ '<div id="adminSaleNewCustomer" class="hidden" style="margin-top:12px;padding:12px;background:#f1f9ff;border:1px solid #c7e5f5;border-radius:12px"><b>Nuevo cliente</b><label for="adminSaleNewName">Nombre del cliente *</label><input id="adminSaleNewName" placeholder="Nombre y apellido o comercio" maxlength="120"><label for="adminSaleNewBusiness">Nombre del comercio (opcional)</label><input id="adminSaleNewBusiness" placeholder="Comercio / negocio" maxlength="120"><div class="formgrid"><div><label for="adminSaleNewPhone">Teléfono / WhatsApp</label><input id="adminSaleNewPhone" type="tel" placeholder="376…"></div></div><p class="muted">El cliente se guarda en la agenda de clientes para próximas ventas.</p></div><div style="margin-top:12px;padding:12px;background:#f1f9ff;border:1px solid #c7e5f5;border-radius:12px"><b>Ubicación del cliente · obligatoria</b><p class="muted">Marcá el domicilio donde se entregan los productos. El GPS se toma únicamente cuando tocás el botón; no sigue ni registra la ubicación del administrador en segundo plano.</p><div class="formgrid"><div><label for="adminSaleCity">Localidad *</label><input id="adminSaleCity" placeholder="Posadas…"></div><div><label for="adminSaleAddress">Dirección *</label><input id="adminSaleAddress" placeholder="Calle, número, barrio"></div></div><button type="button" id="adminSaleLocate" class="secondary" style="width:100%;margin-top:10px">📍 Marcar domicilio del cliente con GPS</button><div id="adminSaleMap" class="hidden" style="width:100%;height:260px;border:1px solid #b7d8e8;border-radius:12px;margin-top:10px;overflow:hidden"></div><p id="adminSaleLocationMsg" class="muted" style="margin-top:8px">Todavía no se marcó la ubicación exacta.</p></div></div>'+
  '<div class="card" style="margin:12px 0"><label for="adminSaleVendor">¿La venta corresponde a un vendedor?</label><select id="adminSaleVendor"><option value="">Venta propia de Efecto Limpio (sin comisión)</option>'+vendors.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.full_name||'Vendedor')+'</option>').join('')+'</select><p class="muted">Si elegís un vendedor, la venta queda asignada a su cuenta y se calcula su comisión automáticamente.</p></div>'+
  '<h3 style="margin:18px 0 8px">Productos y cantidades</h3><div style="display:grid;gap:8px">'+productCards+'</div>'+
  '<div class="card" style="margin-top:14px"><div class="row"><b>Total estimado minorista</b><b id="adminSaleEstimate" style="font-size:22px;color:#075985">'+money(0)+'</b></div><p class="muted">El precio final lo confirma el sistema al guardar la venta.</p></div>'+
@@ -157,7 +157,23 @@ async function adminSaleForm(){
  $('backSales').onclick=()=>ordersList(true);
  const qtyFields=[...view.querySelectorAll('.admin-sale-qty')];
  const customerSelect=$('adminSaleCustomer'),newCustomerBox=$('adminSaleNewCustomer');
- customerSelect.onchange=()=>newCustomerBox.classList.toggle('hidden',customerSelect.value!=='__new__');
+ let adminSaleCoords=null,adminSaleMap=null,adminSaleMarker=null;
+ const locationMsg=$('adminSaleLocationMsg');
+ function setAdminSaleLocation(lat,lon,accuracy){
+  adminSaleCoords={latitude:Number(lat),longitude:Number(lon)};
+  const el=$('adminSaleMap');el.classList.remove('hidden');
+  const draw=()=>{if(!adminSaleMap){adminSaleMap=L.map(el).setView([lat,lon],18);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,attribution:'© OpenStreetMap'}).addTo(adminSaleMap);}else adminSaleMap.setView([lat,lon],18);if(adminSaleMarker)adminSaleMap.removeLayer(adminSaleMarker);adminSaleMarker=L.marker([lat,lon],{draggable:true}).addTo(adminSaleMap).bindPopup('Domicilio de entrega · podés mover el pin').openPopup();adminSaleMarker.on('dragend',()=>{const p=adminSaleMarker.getLatLng();adminSaleCoords={latitude:Number(p.lat),longitude:Number(p.lng)};locationMsg.textContent='Ubicación ajustada. Se guardará este punto como domicilio del cliente.'});setTimeout(()=>adminSaleMap.invalidateSize(),150);};
+  if(window.L){draw();}else{if(!document.querySelector('link[data-admin-leaflet]')){const l=document.createElement('link');l.rel='stylesheet';l.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';l.dataset.adminLeaflet='1';document.head.appendChild(l);}let script=document.querySelector('script[data-admin-leaflet]');if(!script){script=document.createElement('script');script.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';script.dataset.adminLeaflet='1';document.head.appendChild(script);}script.addEventListener('load',draw,{once:true});}
+  locationMsg.textContent='Ubicación GPS detectada'+(Number.isFinite(Number(accuracy))?' (precisión aproximada: '+Math.round(accuracy)+' m)':'')+'. Verificá que el pin esté en el domicilio del cliente.';
+ }
+ customerSelect.onchange=()=>{
+  newCustomerBox.classList.toggle('hidden',customerSelect.value==='__new__');
+  const selected=customers.find(x=>x.id===customerSelect.value);
+  $('adminSaleCity').value=selected?.city||'';$('adminSaleAddress').value=selected?.address||'';
+  adminSaleCoords=selected&&selected.latitude!=null&&selected.longitude!=null?{latitude:Number(selected.latitude),longitude:Number(selected.longitude)}:null;
+  if(adminSaleCoords){setAdminSaleLocation(adminSaleCoords.latitude,adminSaleCoords.longitude);locationMsg.textContent='Ubicación guardada del cliente. Podés volver a marcarla si cambió el domicilio.';}else{$('adminSaleMap').classList.add('hidden');locationMsg.textContent='Este cliente todavía no tiene ubicación exacta. Marcá su domicilio para continuar.';}
+ };
+ $('adminSaleLocate').onclick=async()=>{const b=$('adminSaleLocate');if(!navigator.geolocation){locationMsg.textContent='Este dispositivo no permite obtener GPS.';return;}b.disabled=true;b.textContent='Buscando ubicación…';locationMsg.textContent='Tomando el punto donde está el domicilio del cliente. Asegurate de estar allí antes de continuar.';try{const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,e=>no(new Error(e.code===1?'No se autorizó el permiso de ubicación.':e.code===2?'No se pudo detectar el GPS. Activá la ubicación del dispositivo.':'La ubicación tardó demasiado. Probá otra vez.')),{enableHighAccuracy:true,timeout:30000,maximumAge:0}));setAdminSaleLocation(p.coords.latitude,p.coords.longitude,p.coords.accuracy);}catch(e){locationMsg.textContent=e.message;}finally{b.disabled=false;b.textContent='📍 Marcar domicilio del cliente con GPS';}};
  const recalc=()=>{
   const total=qtyFields.reduce((sum,x)=>sum+Math.max(0,Number(x.value)||0)*Math.max(0,Number(x.dataset.price)||0),0);
   $('adminSaleEstimate').textContent=money(total);
@@ -169,7 +185,10 @@ async function adminSaleForm(){
   if(!navigator.onLine){msg.textContent='Sin internet. Conectate antes de registrar la venta.';return;}
   if(!items.length){msg.textContent='Agregá al menos un producto y su cantidad.';return;}
   if(items.some(x=>!Number.isFinite(x.quantity)||x.quantity<=0)){msg.textContent='Revisá las cantidades ingresadas.';return;}
+  if(!customerSelect.value){msg.textContent='Elegí un cliente o creá uno nuevo para asociar la ubicación de entrega.';customerSelect.focus();return;}
   if(customerSelect.value==='__new__'&&!$('adminSaleNewName').value.trim()){msg.textContent='Ingresá el nombre del cliente nuevo.';$('adminSaleNewName').focus();return;}
+  if(!$('adminSaleCity').value.trim()||!$('adminSaleAddress').value.trim()){msg.textContent='Completá la localidad y la dirección del cliente.';return;}
+  if(!adminSaleCoords||!Number.isFinite(adminSaleCoords.latitude)||!Number.isFinite(adminSaleCoords.longitude)){msg.textContent='Marcá la ubicación exacta del domicilio del cliente con el botón GPS antes de registrar la venta.';$('adminSaleLocate').focus();return;}
   btn.disabled=true;btn.textContent='Registrando…';msg.textContent='Guardando la venta…';
   try{
    let customerId=customerSelect.value||null;
@@ -179,13 +198,18 @@ async function adminSaleForm(){
      business_name:$('adminSaleNewBusiness').value.trim()||null,
      phone:$('adminSaleNewPhone').value.trim()||null,
      whatsapp:$('adminSaleNewPhone').value.trim()||null,
-     city:$('adminSaleNewCity').value.trim()||null,
-     address:$('adminSaleNewAddress').value.trim()||null,
+     city:$('adminSaleCity').value.trim(),
+     address:$('adminSaleAddress').value.trim(),
+     latitude:adminSaleCoords.latitude,
+     longitude:adminSaleCoords.longitude,
      created_by:currentUser.id
     };
     const {data:created,error:createError}=await db.from('customers').insert(newCustomer).select('id').single();
     if(createError)throw new Error('No se pudo crear el cliente: '+createError.message);
     customerId=created.id;
+   }else{
+    const {error:locationError}=await db.from('customers').update({city:$('adminSaleCity').value.trim(),address:$('adminSaleAddress').value.trim(),latitude:adminSaleCoords.latitude,longitude:adminSaleCoords.longitude}).eq('id',customerId);
+    if(locationError)throw new Error('No se pudo guardar la ubicación del cliente: '+locationError.message);
    }
    const {data,error}=await db.rpc('admin_create_completed_sale',{
     p_customer_id:customerId,
