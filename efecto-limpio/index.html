@@ -453,7 +453,7 @@ async function catalogPanel(){
  view.innerHTML='<h2 class="h">Catálogo actualizado</h2><p class="muted">Cada vez que generás el PDF, se consultan los productos activos de la base de datos en ese momento.</p><button id="catalog_share" class="wide">Actualizar y generar catálogo PDF</button><p id="catalog_msg" class="notice"></p>';
  async function buildPdf(){
   const msg=$('catalog_msg');msg.textContent='Cargando productos y preparando el catálogo…';
-  const {data:products,error}=await db.from('products').select('id,name,description,unit,price,retail_price,wholesale_price,image_url,active',{count:'exact'}).eq('active',true).order('sort_order',{ascending:true}).limit(500);
+  const {data:products,error}=await db.from('products').select('id,name,unit,price,retail_price,wholesale_price,image_url,active').eq('active',true).order('sort_order',{ascending:true}).limit(500);
   if(error)throw new Error(error.message);
   if(!products?.length)throw new Error('El catálogo no tiene productos activos. Revisá la sección Productos.');
   if(!window.jspdf?.jsPDF){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='/mi-iptv-efecto/efecto-limpio/vendor/jspdf.umd.min.js?v=3';s.onload=resolve;s.onerror=()=>reject(new Error('No se pudo cargar el generador PDF.'));document.head.appendChild(s)});}
@@ -472,24 +472,31 @@ async function catalogPanel(){
   btn.disabled=true;
   try{
    const r=await buildPdf();
-   const file=new File([r.blob],r.filename,{type:'application/pdf'});
+   const b64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.onerror=no;fr.readAsDataURL(r.blob)});
+   let shared=false;
    if(nativeBridge?.sharePdf){
-    const b64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.onerror=no;fr.readAsDataURL(r.blob)});
-    if(nativeBridge.sharePdf(b64,r.filename)){
-     msg.textContent='Catálogo actualizado: '+r.count+' productos activos. Elegí WhatsApp u otra aplicación para compartir el PDF.';
-    }else if(nativeBridge.downloadPdf?.(b64,r.filename)){
-     msg.textContent='Catálogo actualizado: '+r.count+' productos activos. PDF guardado en Descargas.';
-    }else{
-     throw new Error('Android no pudo compartir ni guardar el PDF. Actualizá la aplicación de Administración.');
+    try{
+     const result=nativeBridge.sharePdf(b64,r.filename);
+     if(result!==false&&result!=='false'&&result!=='Invalid'){
+      shared=true;
+      msg.textContent='Catálogo actualizado: '+r.count+' productos activos. Se abrió el menú para compartir; elegí WhatsApp.';
+     }
+    }catch(_){}
+   }
+   if(!shared){
+    const file=new File([r.blob],r.filename,{type:'application/pdf'});
+    if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
+     try{await navigator.share({files:[file],title:r.title,text:'Catálogo de Efecto Limpio'});shared=true;msg.textContent='Catálogo actualizado: '+r.count+' productos activos. Elegí WhatsApp para enviarlo.'}catch(e){if(e?.name==='AbortError')throw e}
     }
-   }else if(navigator.share&&navigator.canShare?.({files:[file]})){
-    await navigator.share({files:[file],title:r.title,text:'Catálogo de Efecto Limpio'});
-    msg.textContent='Catálogo actualizado: '+r.count+' productos activos incluidos. Elegí WhatsApp para enviar el PDF.';
-   }else{
+   }
+   if(!shared&&nativeBridge?.downloadPdf){
+    try{const saved=nativeBridge.downloadPdf(b64,r.filename);if(saved!==false&&saved!=='false'){msg.textContent='Catálogo actualizado: '+r.count+' productos activos. PDF guardado en Descargas; desde allí podés compartirlo por WhatsApp.';shared=true}}catch(_){}
+   }
+   if(!shared){
     const url=URL.createObjectURL(r.blob),a=document.createElement('a');
     a.href=url;a.download=r.filename;a.style.display='none';document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),60000);
-    msg.textContent='Catálogo actualizado: '+r.count+' productos activos. El PDF se descargó; abrilo desde Descargas y compartilo por WhatsApp.';
+    msg.textContent='Catálogo actualizado: '+r.count+' productos activos. PDF descargado; abrilo y compartilo por WhatsApp.';
    }
   }catch(e){msg.textContent='No se pudo generar el catálogo: '+(e.message||e)+'. Probá nuevamente o descargá el PDF desde el botón.'}
   finally{btn.disabled=false}
