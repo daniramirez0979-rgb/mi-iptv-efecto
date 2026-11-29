@@ -248,6 +248,16 @@ async function generatePaidSaleReceipt(order,customer){
  if(!items?.length)throw new Error('Esta venta no tiene productos guardados; no se puede emitir un recibo detallado.');
  if(!window.jspdf?.jsPDF){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='/mi-iptv-efecto/efecto-limpio/vendor/jspdf.umd.min.js?v=3';s.onload=resolve;s.onerror=()=>reject(new Error('No se pudo cargar el generador de recibos PDF.'));document.head.appendChild(s)});}
  const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'}),W=210,H=297;
+  // Compatibilidad: normaliza argumentos opcionales antes de que jsPDF.lines valide internamente.
+  const originalLines=doc.lines;
+  doc.lines=function(segments,x,y,scale,style,closed){
+   if(typeof segments==='number'){const t=segments;segments=x;x=y;y=t;}
+   if(!Array.isArray(segments))return this;
+   if(!Array.isArray(scale))scale=[1,1];
+   if(!style)style='S';
+   if(typeof closed!=='boolean')closed=false;
+   return originalLines.call(this,segments,x,y,scale,style,closed);
+  };
  const stamp=new Date(order.created_at||Date.now()),date=stamp.toLocaleDateString('es-AR'),time=stamp.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
  const notes=String(order.notes||''),phoneMatch=notes.match(/Teléfono cliente:\s*([^·\n]+)/i),phone=customer?.phone||customer?.whatsapp||(phoneMatch?phoneMatch[1].trim():'');
  const customerName=customer?(customer.business_name||customer.name||'Cliente'):'Venta directa / consumidor final';
