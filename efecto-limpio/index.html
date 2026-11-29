@@ -205,7 +205,7 @@ async function adminSaleForm(){
   if(customerSelect.value==='__new__'&&!$('adminSaleNewName').value.trim()){msg.textContent='Ingresá el nombre del cliente nuevo.';$('adminSaleNewName').focus();return;}if(!$('adminSalePhone').value.trim()){msg.textContent='El teléfono / WhatsApp del cliente es obligatorio para todas las ventas.';$('adminSalePhone').focus();return;}
   btn.disabled=true;btn.textContent='Registrando…';msg.textContent='Guardando la venta…';
   try{
-   let customerId=customerSelect.value||null;
+   let customerId=customerSelect.value==='__walkin'?null:(customerSelect.value||null);
    if(customerId==='__new__'){
     const newCustomer={
      name:$('adminSaleNewName').value.trim(),
