@@ -27,6 +27,9 @@ class MainActivity : Activity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooserRequestCode = 7101
     private val notificationRequestCode = 7102
+    private val locationRequestCode = 7103
+    private var pendingGeolocationOrigin: String? = null
+    private var pendingGeolocationCallback: GeolocationPermissions.Callback? = null
     private var pendingSaleNumber: String? = null
     private lateinit var status: LinearLayout
     private lateinit var message: TextView
@@ -131,6 +134,7 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(ShareBridge(), "EfectoNative")
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
+        webView.settings.setGeolocationEnabled(true)
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
         webView.settings.javaScriptCanOpenWindowsAutomatically = false
@@ -138,6 +142,22 @@ class MainActivity : Activity() {
         webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
         webView.clearCache(true)
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                val trustedOrigin = "https://daniramirez0979-rgb.github.io"
+                if (!origin.startsWith(trustedOrigin)) {
+                    callback.invoke(origin, false, false)
+                    return
+                }
+                val fineGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (fineGranted) {
+                    callback.invoke(origin, true, false)
+                    return
+                }
+                pendingGeolocationOrigin = origin
+                pendingGeolocationCallback = callback
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), locationRequestCode)
+            }
+
             override fun onShowFileChooser(view: WebView, filePathCallback: ValueCallback<Array<Uri>>, fileChooserParams: FileChooserParams): Boolean {
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = filePathCallback
@@ -189,6 +209,14 @@ class MainActivity : Activity() {
         if (requestCode == notificationRequestCode && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             pendingSaleNumber?.let { showSaleNotification(it) }
             pendingSaleNumber = null
+        } else if (requestCode == locationRequestCode) {
+            val fineGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val origin = pendingGeolocationOrigin
+            val callback = pendingGeolocationCallback
+            pendingGeolocationOrigin = null
+            pendingGeolocationCallback = null
+            if (origin != null && callback != null) callback.invoke(origin, fineGranted, false)
+            if (!fineGranted) Toast.makeText(this, "Para marcar el domicilio exacto, habilitá la ubicación precisa de Efecto Limpio.", Toast.LENGTH_LONG).show()
         }
     }
 
