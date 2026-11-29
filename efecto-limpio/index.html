@@ -173,8 +173,8 @@ async function adminSaleForm(){
  }).join('');
  view.innerHTML='<div class="row"><h2 class="h">＋ Registrar venta</h2><button class="secondary" id="backSales">Volver a ventas</button></div>'+
  '<p class="muted">Elegí un cliente existente o creá uno nuevo. La venta quedará registrada y sumará al cierre mensual.</p>'+
- '<div class="card" style="margin:12px 0"><label for="adminSaleCustomer">Cliente</label><select id="adminSaleCustomer"><option value="">— Venta directa sin cliente asociado —</option>'+customers.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.business_name||c.name)+(c.city?' · '+esc(c.city):'')+'</option>').join('')+'<option value="__new__">＋ Otro cliente · Crear cliente nuevo</option></select>'+
- '<div id="adminSaleNewCustomer" class="hidden" style="margin-top:12px;padding:12px;background:#f1f9ff;border:1px solid #c7e5f5;border-radius:12px"><b>Nuevo cliente</b><label for="adminSaleNewName">Nombre del cliente *</label><input id="adminSaleNewName" placeholder="Nombre y apellido o comercio" maxlength="120"><label for="adminSaleNewBusiness">Nombre del comercio (opcional)</label><input id="adminSaleNewBusiness" placeholder="Comercio / negocio" maxlength="120"><div class="formgrid"><div><label for="adminSaleNewPhone">Teléfono / WhatsApp *</label><input id="adminSaleNewPhone" type="tel" required placeholder="376…"></div></div><p class="muted">El cliente se guarda en la agenda de clientes para próximas ventas.</p></div><div style="margin-top:12px;padding:12px;background:#f1f9ff;border:1px solid #c7e5f5;border-radius:12px"><div class="formgrid"><div><label for="adminSaleCity">Localidad</label><input id="adminSaleCity" placeholder="Posadas…"></div><div><label for="adminSaleAddress">Dirección</label><input id="adminSaleAddress" placeholder="Calle, número, barrio"></div></div></div></div>'+
+ '<div class="card" style="margin:12px 0"><label for="adminSaleCustomer">Cliente</label><select id="adminSaleCustomer"><option value="">Elegí una opción…</option><option value="__walkin">Vecino / cliente ocasional sin registrar</option>'+customers.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.business_name||c.name)+(c.city?' · '+esc(c.city):'')+'</option>').join('')+'<option value="__new__">＋ Otro cliente · Crear cliente nuevo</option></select><label for="adminSalePhone" style="margin-top:10px">Teléfono / WhatsApp del cliente *</label><input id="adminSalePhone" type="tel" required placeholder="376…">' +
+ '<div id="adminSaleNewCustomer" class="hidden" style="margin-top:12px;padding:12px;background:#f1f9ff;border:1px solid #c7e5f5;border-radius:12px"><b>Nuevo cliente</b><label for="adminSaleNewName">Nombre del cliente *</label><input id="adminSaleNewName" placeholder="Nombre y apellido o comercio" maxlength="120"><label for="adminSaleNewBusiness">Nombre del comercio (opcional)</label><input id="adminSaleNewBusiness" placeholder="Comercio / negocio" maxlength="120"><p class="muted">El cliente se guarda en la agenda de clientes para próximas ventas.</p></div><div style="margin-top:12px;padding:12px;background:#f1f9ff;border:1px solid #c7e5f5;border-radius:12px"><div class="formgrid"><div><label for="adminSaleCity">Localidad</label><input id="adminSaleCity" placeholder="Posadas…"></div><div><label for="adminSaleAddress">Dirección</label><input id="adminSaleAddress" placeholder="Calle, número, barrio"></div></div></div></div>'+
  '<div class="card" style="margin:12px 0"><label for="adminSaleVendor">¿La venta corresponde a un vendedor?</label><select id="adminSaleVendor"><option value="">Venta propia de Efecto Limpio (sin comisión)</option>'+vendors.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.full_name||'Vendedor')+'</option>').join('')+'</select><p class="muted">Si elegís un vendedor, la venta queda asignada a su cuenta y se calcula su comisión automáticamente.</p></div>'+
  '<h3 style="margin:18px 0 8px">Productos y cantidades</h3><div style="display:grid;gap:8px">'+productCards+'</div>'+
  '<div class="card" style="margin-top:14px"><div class="row"><b>Total estimado minorista</b><b id="adminSaleEstimate" style="font-size:22px;color:#075985">'+money(0)+'</b></div><p class="muted">El precio final lo confirma el sistema al guardar la venta.</p></div>'+
@@ -186,6 +186,7 @@ async function adminSaleForm(){
  customerSelect.onchange=()=>{
   newCustomerBox.classList.toggle('hidden',customerSelect.value==='__new__');
   const selected=customers.find(x=>x.id===customerSelect.value);
+  $('adminSalePhone').value=selected?.phone||'';
   $('adminSaleCity').value=selected?.city||'';
   $('adminSaleAddress').value=selected?.address||'';
  };
@@ -201,7 +202,7 @@ async function adminSaleForm(){
   if(!items.length){msg.textContent='Agregá al menos un producto y su cantidad.';return;}
   if(items.some(x=>!Number.isFinite(x.quantity)||x.quantity<=0)){msg.textContent='Revisá las cantidades ingresadas.';return;}
   if(!customerSelect.value){msg.textContent='Elegí un cliente o creá uno nuevo para asociar la ubicación de entrega.';customerSelect.focus();return;}
-  if(customerSelect.value==='__new__'&&!$('adminSaleNewName').value.trim()){msg.textContent='Ingresá el nombre del cliente nuevo.';$('adminSaleNewName').focus();return;}if(customerSelect.value==='__new__'&&!$('adminSaleNewPhone').value.trim()){msg.textContent='El teléfono / WhatsApp del cliente es obligatorio.';$('adminSaleNewPhone').focus();return;}
+  if(customerSelect.value==='__new__'&&!$('adminSaleNewName').value.trim()){msg.textContent='Ingresá el nombre del cliente nuevo.';$('adminSaleNewName').focus();return;}if(!$('adminSalePhone').value.trim()){msg.textContent='El teléfono / WhatsApp del cliente es obligatorio para todas las ventas.';$('adminSalePhone').focus();return;}
   btn.disabled=true;btn.textContent='Registrando…';msg.textContent='Guardando la venta…';
   try{
    let customerId=customerSelect.value||null;
@@ -209,8 +210,8 @@ async function adminSaleForm(){
     const newCustomer={
      name:$('adminSaleNewName').value.trim(),
      business_name:$('adminSaleNewBusiness').value.trim()||null,
-     phone:$('adminSaleNewPhone').value.trim()||null,
-     whatsapp:$('adminSaleNewPhone').value.trim()||null,
+     phone:$('adminSalePhone').value.trim(),
+     whatsapp:$('adminSalePhone').value.trim(),
      city:$('adminSaleCity').value.trim(),
      address:$('adminSaleAddress').value.trim(),
      created_by:currentUser.id
@@ -218,20 +219,21 @@ async function adminSaleForm(){
     const {data:created,error:createError}=await db.from('customers').insert(newCustomer).select('id').single();
     if(createError)throw new Error('No se pudo crear el cliente: '+createError.message);
     customerId=created.id;
-   }else{
-    const {error:locationError}=await db.from('customers').update({city:$('adminSaleCity').value.trim()||null,address:$('adminSaleAddress').value.trim()||null}).eq('id',customerId);
-    if(locationError)throw new Error('No se pudieron guardar los datos del domicilio: '+locationError.message);
+   }else if(customerSelect.value!=='__walkin'){
+    const {error:locationError}=await db.from('customers').update({phone:$('adminSalePhone').value.trim(),whatsapp:$('adminSalePhone').value.trim(),city:$('adminSaleCity').value.trim()||null,address:$('adminSaleAddress').value.trim()||null}).eq('id',customerId);
+    if(locationError)throw new Error('No se pudieron guardar los datos del cliente: '+locationError.message);
    }
+   const saleNotes=[$('adminSaleNotes').value.trim(),'Teléfono cliente: '+$('adminSalePhone').value.trim()].filter(Boolean).join(' · ');
    const {data,error}=await db.rpc('admin_create_completed_sale',{
     p_customer_id:customerId,
     p_vendor_id:$('adminSaleVendor').value||null,
     p_items:items,
-    p_notes:$('adminSaleNotes').value.trim()||null
+    p_notes:saleNotes
    });
    if(error)throw new Error((customerId&&customerSelect.value==='__new__'?'El cliente se creó, pero ':'')+'no se pudo registrar la venta: '+error.message);
    const sale=Array.isArray(data)?data[0]:data;
    if(!sale||sale.ok===false)throw new Error(sale?.message||'El servidor no confirmó la venta.');
-   view.innerHTML='<h2 class="h">¡Venta registrada!</h2><p>Venta N.º <b>'+esc(sale.order_number)+'</b></p><p>Importe confirmado: <b style="font-size:22px;color:#075985">'+money(sale.total)+'</b></p><p class="muted">'+(customerId?'Cliente guardado y asociado a la venta.':'Venta directa sin cliente asociado.')+'</p><p class="muted">'+(sale.vendor_id?'La venta quedó asignada al vendedor y su comisión se generó automáticamente.':'Venta propia de Efecto Limpio, sin comisión de vendedor.')+'</p><p class="notice">La venta quedó registrada en Ventas y se incluirá en el cierre mensual según su fecha de registro.</p><button id="backSales" class="secondary">Volver a ventas</button><button id="anotherSale" class="wide">＋ Cargar otra venta</button>';
+   view.innerHTML='<h2 class="h">¡Venta registrada!</h2><p>Venta N.º <b>'+esc(sale.order_number)+'</b></p><p>Importe confirmado: <b style="font-size:22px;color:#075985">'+money(sale.total)+'</b></p><p class="muted">'+(customerId?'Cliente guardado y asociado a la venta.':'Venta de vecino sin registrar; teléfono incluido en observaciones.')+'</p><p class="muted">'+(sale.vendor_id?'La venta quedó asignada al vendedor y su comisión se generó automáticamente.':'Venta propia de Efecto Limpio, sin comisión de vendedor.')+'</p><p class="notice">La venta quedó registrada en Ventas y se incluirá en el cierre mensual según su fecha de registro.</p><button id="backSales" class="secondary">Volver a ventas</button><button id="anotherSale" class="wide">＋ Cargar otra venta</button>';
    $('backSales').onclick=()=>ordersList(true);$('anotherSale').onclick=()=>adminSaleForm();
   }catch(err){
    msg.textContent=err.message||'Ocurrió un error al registrar la venta.';
