@@ -252,6 +252,8 @@ async function generatePaidSaleReceipt(order,customer){
  const notes=String(order.notes||''),phoneMatch=notes.match(/Teléfono cliente:\s*([^·\n]+)/i),phone=customer?.phone||customer?.whatsapp||(phoneMatch?phoneMatch[1].trim():'');
  const customerName=customer?(customer.business_name||customer.name||'Cliente'):'Venta directa / consumidor final';
  const address=customer?[customer.address,customer.city].filter(Boolean).join(', '):'';
+ let sellerName='Administración';
+ if(order.vendor_id){const {data:seller}=await db.from('profiles').select('full_name').eq('id',order.vendor_id).maybeSingle();sellerName=seller?.full_name||'Vendedor';}
  async function loadImage(url){try{const response=await fetch(url,{mode:'cors'});if(!response.ok)return null;const blob=await response.blob();return await new Promise(resolve=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=()=>resolve(null);fr.readAsDataURL(blob)})}catch(_){return null}}
  const logo=await loadImage('/mi-iptv-efecto/efecto-limpio/efecto-limpio-logo.jpg');
  let y=12,page=1;
@@ -270,13 +272,15 @@ async function generatePaidSaleReceipt(order,customer){
  pageHeader();
  doc.setTextColor(25,55,75);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Comprobante N.º',12,y);doc.setFont('helvetica','normal');doc.text(String(order.order_number??'—'),48,y);
  doc.setFont('helvetica','bold');doc.text('Fecha:',128,y);doc.setFont('helvetica','normal');doc.text(date+' · '+time,145,y);y+=10;
- doc.setDrawColor(185,220,238);doc.roundedRect(12,y,186,29,3,3,'S');
+ doc.setDrawColor(185,220,238);doc.roundedRect(12,y,186,36,3,3,'S');
  doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(7,89,133);doc.text('RECIBIMOS DE',17,y+7);
  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(25,55,75);doc.text(doc.splitTextToSize(customerName,170).slice(0,1),17,y+14);
  doc.setFont('helvetica','normal');doc.setFontSize(8.5);
  const contact=[phone?'Teléfono: '+phone:'',address?'Domicilio: '+address:''].filter(Boolean).join(' · ');
  if(contact)doc.text(doc.splitTextToSize(contact,174).slice(0,1),17,y+22);
- y+=37;
+ doc.setFont('helvetica','bold');doc.setTextColor(7,89,133);doc.text('VENDIDO POR:',17,y+30);
+ doc.setFont('helvetica','normal');doc.setTextColor(25,55,75);doc.text(doc.splitTextToSize(sellerName,140).slice(0,1),43,y+30);
+ y+=44;
  doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(7,89,133);doc.text('DETALLE DE LA VENTA',12,y);y+=5;
  function tableHead(){
   doc.setFillColor(7,89,133);doc.rect(12,y,186,9,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(8);
