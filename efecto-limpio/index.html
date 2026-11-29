@@ -47,24 +47,27 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script>
 (function(){
-  document.addEventListener('click',function(event){
-    var btn=event.target.closest('[data-toggle-password]');
-    if(!btn)return;
-    var field=document.getElementById(btn.getAttribute('data-toggle-password'));
-    if(!field)return;
-    var show=field.type==='password';
-    field.type=show?'text':'password';
-    btn.textContent=show?'🙈':'👁';
-    btn.setAttribute('aria-pressed',String(show));
-    btn.setAttribute('aria-label',show?'Ocultar contraseña':'Mostrar contraseña');
-    btn.title=show?'Ocultar contraseña':'Mostrar contraseña';
-  },true);
+  var toggles=document.querySelectorAll('[data-toggle-password]');
+  for(var i=0;i<toggles.length;i++){
+    (function(btn){
+      btn.addEventListener('click',function(){
+        var field=document.getElementById(btn.getAttribute('data-toggle-password'));
+        if(!field)return;
+        var show=field.type==='password';
+        field.type=show?'text':'password';
+        btn.textContent=show?'🙈':'👁';
+        btn.setAttribute('aria-pressed',show?'true':'false');
+        btn.setAttribute('aria-label',show?'Ocultar contraseña':'Mostrar contraseña');
+        btn.title=show?'Ocultar contraseña':'Mostrar contraseña';
+      });
+    })(toggles[i]);
+  }
   function showPanelLoadError(message){
     var box=document.getElementById('loginmsg');
     if(box){box.textContent='No se pudo iniciar el panel: '+String(message||'error al cargar el sistema').slice(0,220);box.style.color='#b42318';}
     var btn=document.getElementById('send');if(btn)btn.disabled=false;
   }
-  window.addEventListener('error',function(e){if(e.message)showPanelLoadError(e.message);},true);
+  window.addEventListener('error',function(e){if(e.message){var where='';if(e.lineno)where=' (línea '+e.lineno+(e.colno?', columna '+e.colno:'')+')';showPanelLoadError(e.message+where);}},true);
   window.addEventListener('unhandledrejection',function(e){var r=e.reason;showPanelLoadError(r&&r.message?r.message:r||'Error de conexión');});
 })();
 </script>
