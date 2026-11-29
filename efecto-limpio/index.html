@@ -534,7 +534,7 @@ async function list(tab){
  if(tab==='catalog')return catalogPanel();
  view.onclick=null;
  view.innerHTML='<h2 class="h">'+titles[tab]+'</h2><p class="muted">Cargando información…</p>';
- let query=db.from(tab).select('*').limit(100);
+ let query=db.from(tab).select('*').limit(tab==='customers'?500:100);
  if(['products','customers','orders','vendor_commissions'].includes(tab))query=query.order('created_at',{ascending:false});
  const {data,error}=await query;
  if(error){view.innerHTML='<h2 class="h">'+titles[tab]+'</h2><p class="muted">No se pudo consultar: '+esc(error.message)+'</p>';return}
@@ -547,7 +547,7 @@ async function list(tab){
   return;
  }
  const cols=tab==='customers'?['name','business_name','phone','city']:tab==='orders'?['order_number','status','is_wholesale','vendor_pricing_mode','total','customer_paid','created_at']:['vendor_id','sale_amount','commission_rate','commission_amount','paid_at'];
- view.innerHTML='<div class="row"><h2 class="h">'+titles[tab]+'</h2>'+(tab==='customers'?'<button id="add">＋ Agregar</button>':'')+'</div>'+(rows.length?'<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(c=>'<td>'+esc(c==='total'||c==='sale_amount'||c==='commission_amount'?money(r[c]):c==='is_wholesale'?(r.is_wholesale?'MAYORISTA':'MINORISTA'):c==='vendor_pricing_mode'?({auto:'Automática',retail:'Forzada minorista',wholesale:'Forzada mayorista'}[r.vendor_pricing_mode]||'—'):r[c])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="muted">Todavía no hay registros.</p>')+'<p class="muted">Se muestran hasta 100 registros.</p>';
+ view.innerHTML='<div class="row"><h2 class="h">'+titles[tab]+'</h2>'+(tab==='customers'?'<button id="add">＋ Agregar</button>':'')+'</div>'+(rows.length?'<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(c=>'<td>'+esc(c==='total'||c==='sale_amount'||c==='commission_amount'?money(r[c]):c==='is_wholesale'?(r.is_wholesale?'MAYORISTA':'MINORISTA'):c==='vendor_pricing_mode'?({auto:'Automática',retail:'Forzada minorista',wholesale:'Forzada mayorista'}[r.vendor_pricing_mode]||'—'):r[c])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="muted">Todavía no hay registros.</p>')+'<p class="muted">'+(tab==='customers'?'Se muestran hasta 500 clientes.':'Se muestran hasta 100 registros.')+'</p>';
  if($('add'))$('add').onclick=()=>form(tab);
 }
 async function vendors(){
