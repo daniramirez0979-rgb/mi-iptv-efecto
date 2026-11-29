@@ -284,8 +284,8 @@ async function generatePaidSaleReceipt(order,customer){
  tableHead();
  items.forEach((it,i)=>{
   const nameLines=doc.splitTextToSize(String(it.product_name||'Producto'),103);
-  const rowH=Math.max(9,nameLines.length*4.2+4);ensure(rowH+2);
-  if(y===47||y<60)tableHead();
+  const rowH=Math.max(9,nameLines.length*4.2+4),previousPage=page;ensure(rowH+2);
+  if(page!==previousPage)tableHead();
   if(i%2===0){doc.setFillColor(242,249,253);doc.rect(12,y,186,rowH,'F')}
   doc.setTextColor(35,55,70);doc.setFont('helvetica','normal');doc.setFontSize(8.5);
   doc.text(nameLines,16,y+5);
