@@ -327,7 +327,7 @@ async function generatePaidSaleReceipt(order,customer){
  doc.setDrawColor(220,20,30);doc.setTextColor(220,20,30);doc.setLineWidth(1.7);
  doc.rect(12,y+7,116,29,'S');doc.setFont('helvetica','bold');doc.setFontSize(27);doc.text('PAGADO',70,y+27,{align:'center'});
  // Medallón de marca en la zona inferior derecha.
- doc.setFillColor(...navy);doc.setDrawColor(0,150,220);doc.setLineWidth(2);doc.ellipse(166,y+22,20,'FD');
+ doc.setFillColor(...navy);doc.setDrawColor(0,150,220);doc.setLineWidth(2);doc.ellipse(166,y+22,20,20,'FD');
  addLogoFit(151,y+14,30,16)
  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(7);doc.text('EFECTO LIMPIO',166,y+33,{align:'center'});
  // Identidad argentina y ondas/burbujas inferiores.
@@ -336,8 +336,8 @@ async function generatePaidSaleReceipt(order,customer){
  doc.setLineCap(1);doc.setLineJoin(1);
  const waveDefs=[{y:fy-1,color:[0,115,205],width:1.35,curves:[[42,7,76,7,105,1],[138,-5,164,-4,194,2]]},{y:fy+5,color:[0,174,225],width:1.8,curves:[[42,5,76,5,105,0],[138,-4,164,-3,194,1]]},{y:fy+11,color:[5,75,165],width:1.25,curves:[[42,4,76,4,105,0],[138,-3,164,-2,194,1]]}];
  waveDefs.forEach(w=>{doc.setDrawColor(...w.color);doc.setLineWidth(w.width);w.curves.forEach(c=>{const x0=8,y0=w.y;doc.rect(0,0,.25,.25,'F');doc.rect(0,0,.25,.25,'F');doc.rect(0,0,.25,.25,'F');doc.rect(0,0,.25,.25,'F')})});
- doc.setFillColor(116,199,232);[[118,279,2.1],[130,283,1.4],[143,278,2.7],[155,285,1.5],[174,280,2],[188,284,1.2]].forEach(a=>doc.ellipse(a[0],a[1],a[2],'F'));
- doc.setFillColor(116,199,232);doc.rect(10,259,18,11,'F');doc.setFillColor(255,255,255);doc.rect(10,262.7,18,3.7,'F');doc.setFillColor(242,177,35);doc.ellipse(19,264.5,1.7,'F');
+ doc.setFillColor(116,199,232);[[118,279,2.1],[130,283,1.4],[143,278,2.7],[155,285,1.5],[174,280,2],[188,284,1.2]].forEach(a=>doc.ellipse(a[0],a[1],a[2],a[2],'F'));
+ doc.setFillColor(116,199,232);doc.rect(10,259,18,11,'F');doc.setFillColor(255,255,255);doc.rect(10,262.7,18,3.7,'F');doc.setFillColor(242,177,35);doc.ellipse(19,264.5,1.7,1.7,'F');
  doc.setTextColor(...navy);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('Industria Argentina',32,267);
  doc.setFont('helvetica','bolditalic');doc.setFontSize(12);doc.text('Calidad y confianza',143,266,{align:'center'});doc.text('en cada hogar',143,272,{align:'center'});
  const pages=doc.getNumberOfPages();for(let n=1;n<=pages;n++){doc.setPage(n);doc.setTextColor(40,80,120);doc.setFont('helvetica','normal');doc.setFontSize(6);doc.text('Efecto Limpio · A-J Distribuciones · WhatsApp 3765-149583',10,294);doc.text('Página '+n+' de '+pages,200,294,{align:'right'})}
