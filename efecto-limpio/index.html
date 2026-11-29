@@ -256,11 +256,12 @@ async function generatePaidSaleReceipt(order,customer){
  if(order.vendor_id){const {data:seller}=await db.from('profiles').select('full_name').eq('id',order.vendor_id).maybeSingle();sellerName=seller?.full_name||'Vendedor';}
  async function loadImage(url){try{const response=await fetch(url,{mode:'cors'});if(!response.ok)return null;const blob=await response.blob();return await new Promise(resolve=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=()=>resolve(null);fr.readAsDataURL(blob)})}catch(_){return null}}
  const logo=await loadImage('/mi-iptv-efecto/efecto-limpio/efecto-limpio-logo.jpg');
+ function addLogoFit(x,y,maxW,maxH){if(!logo)return;try{const p=doc.getImageProperties(logo),scale=Math.min(maxW/p.width,maxH/p.height),w=p.width*scale,h=p.height*scale;doc.addImage(logo,'JPEG',x+(maxW-w)/2,y+(maxH-h)/2,w,h)}catch(_){}}
  let y=0,page=1;
  const navy=[5,62,139],blue=[0,105,190],sky=[66,190,235],pale=[224,244,255],ink=[20,43,75];
  function pageHeader(){
   doc.setFillColor(255,255,255);doc.rect(0,0,W,H,'F');
-  if(logo)try{doc.addImage(logo,'JPEG',7,7,105,46)}catch(_){}
+  addLogoFit(7,7,105,46)
   doc.setDrawColor(0,133,211);doc.setLineWidth(1.1);doc.line(119,7,119,58);
   doc.setTextColor(...navy);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('A-J Distribuciones',128,17);
   doc.setFont('helvetica','bolditalic');doc.setFontSize(10);doc.text('Distribuye y comercializa',130,26);
@@ -317,7 +318,7 @@ async function generatePaidSaleReceipt(order,customer){
  doc.roundedRect(12,y+7,116,29,3,3,'S');doc.setFont('helvetica','bold');doc.setFontSize(29);doc.text('PAGADO',70,y+28,{align:'center',angle: -8});doc.restoreGraphicsState();
  // Medallón de marca en la zona inferior derecha.
  doc.setFillColor(...navy);doc.setDrawColor(0,150,220);doc.setLineWidth(2);doc.circle(166,y+22,20,'FD');
- if(logo)try{doc.addImage(logo,'JPEG',151,y+14,30,16)}catch(_){}
+ addLogoFit(151,y+14,30,16)
  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(7);doc.text('EFECTO LIMPIO',166,y+33,{align:'center'});
  // Identidad argentina y ondas/burbujas inferiores.
  const fy=276;
