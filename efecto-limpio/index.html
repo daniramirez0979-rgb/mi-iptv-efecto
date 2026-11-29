@@ -258,9 +258,10 @@ async function generatePaidSaleReceipt(order,customer){
  function pageHeader(){
   doc.setFillColor(6,65,130);doc.rect(0,0,W,37,'F');
   if(logo)try{doc.addImage(logo,'JPEG',12,5,42,24)}catch(_){}
-  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(17);doc.text('EFECTO LIMPIO',60,13);
-  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.text('A-J Distribuciones · WhatsApp 3765-149583',60,20);
-  doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('RECIBO DE PAGO',60,30);
+  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(17);doc.text('EFECTO LIMPIO',60,12);
+  doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('A-J Distribuciones',60,19);
+  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.text('Mi WhatsApp: 3765-149583',60,25);
+  doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('RECIBO DE PAGO',60,33);
   doc.setFillColor(220,252,231);doc.roundedRect(157,8,40,12,3,3,'F');doc.setTextColor(22,101,52);doc.setFontSize(10);doc.text('PAGADO',177,16,{align:'center'});
   y=47;
  }
