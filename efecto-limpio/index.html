@@ -163,11 +163,11 @@ async function adminSaleForm(){
  const products=pr.data||[],customers=cr.data||[],vendors=vr.data||[];
  const productGroup=p=>{
   const name=String(p.name||'').toLocaleLowerCase('es');
-  const unit=String(p.unit||'').toLocaleLowerCase('es');
+  const unit=String(p.unit||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[.,]/g,' ').replace(/\s+/g,' ').trim();
   if(name.includes('escobill'))return 0;
   if(name.includes('trapo'))return 1;
-  if(/(^|\\s)3\\s*l(\\s|$)/i.test(unit)||unit.includes('3 litro'))return 2;
-  if(/(^|\\s)5\\s*l(\\s|$)/i.test(unit)||unit.includes('5 litro'))return 3;
+  if(/(?:^|\D)3\s*(?:l|lt|lts|litro|litros)(?:\b|$)/.test(unit))return 2;
+  if(/(?:^|\D)5\s*(?:l|lt|lts|litro|litros)(?:\b|$)/.test(unit))return 3;
   return 4;
  };
  products.sort((a,b)=>productGroup(a)-productGroup(b)||String(a.name||'').localeCompare(String(b.name||''),'es'));
@@ -557,11 +557,11 @@ async function list(tab){
  if(tab==='products'){
   const productGroup=p=>{
    const name=String(p.name||'').toLocaleLowerCase('es');
-   const unit=String(p.unit||'').toLocaleLowerCase('es');
+  const unit=String(p.unit||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[.,]/g,' ').replace(/\s+/g,' ').trim();
    if(name.includes('escobill'))return 0;
    if(name.includes('trapo'))return 1;
-   if(/(^|\\s)3\\s*l(\\s|$)/i.test(unit)||unit.includes('3 litro'))return 2;
-   if(/(^|\\s)5\\s*l(\\s|$)/i.test(unit)||unit.includes('5 litro'))return 3;
+  if(/(?:^|\D)3\s*(?:l|lt|lts|litro|litros)(?:\b|$)/.test(unit))return 2;
+  if(/(?:^|\D)5\s*(?:l|lt|lts|litro|litros)(?:\b|$)/.test(unit))return 3;
    return 4;
   };
   rows.sort((a,b)=>productGroup(a)-productGroup(b)||String(a.name||'').localeCompare(String(b.name||''),'es'));
