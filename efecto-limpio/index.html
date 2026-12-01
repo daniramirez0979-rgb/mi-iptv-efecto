@@ -161,6 +161,16 @@ async function adminSaleForm(){
   $('backSales').onclick=()=>ordersList(true);return;
  }
  const products=pr.data||[],customers=cr.data||[],vendors=vr.data||[];
+ const productGroup=p=>{
+  const name=String(p.name||'').toLocaleLowerCase('es');
+  const unit=String(p.unit||'').toLocaleLowerCase('es');
+  if(name.includes('escobill'))return 0;
+  if(name.includes('trapo'))return 1;
+  if(/(^|\\s)3\\s*l(\\s|$)/i.test(unit)||unit.includes('3 litro'))return 2;
+  if(/(^|\\s)5\\s*l(\\s|$)/i.test(unit)||unit.includes('5 litro'))return 3;
+  return 4;
+ };
+ products.sort((a,b)=>productGroup(a)-productGroup(b)||String(a.name||'').localeCompare(String(b.name||''),'es'));
  if(!products.length){
   view.innerHTML='<h2 class="h">Registrar venta</h2><p class="muted">No hay productos activos disponibles. Revisá la sección Productos.</p><button id="backSales" class="secondary">Volver a ventas</button>';
   $('backSales').onclick=()=>ordersList(true);return;
@@ -545,6 +555,17 @@ async function list(tab){
  if(error){view.innerHTML='<h2 class="h">'+titles[tab]+'</h2><p class="muted">No se pudo consultar: '+esc(error.message)+'</p>';return}
  const rows=data||[];
  if(tab==='products'){
+  const productGroup=p=>{
+   const name=String(p.name||'').toLocaleLowerCase('es');
+   const unit=String(p.unit||'').toLocaleLowerCase('es');
+   if(name.includes('escobill'))return 0;
+   if(name.includes('trapo'))return 1;
+   if(/(^|\\s)3\\s*l(\\s|$)/i.test(unit)||unit.includes('3 litro'))return 2;
+   if(/(^|\\s)5\\s*l(\\s|$)/i.test(unit)||unit.includes('5 litro'))return 3;
+   return 4;
+  };
+  rows.sort((a,b)=>productGroup(a)-productGroup(b)||String(a.name||'').localeCompare(String(b.name||''),'es'));
+
   view.innerHTML='<div class="row"><h2 class="h">Productos</h2><button id="add">＋ Agregar producto</button></div>'+
    (rows.length?'<div style="display:grid;gap:10px;margin-top:12px">'+rows.map((r,i)=>'<article style="display:flex;align-items:center;gap:12px;padding:12px;background:#f5fbff;border:1px solid #c7e5f5;border-radius:13px;min-width:0">'+(r.image_url?'<img src="'+esc(r.image_url)+'" alt="" style="width:64px;height:64px;object-fit:contain;background:#fff;border-radius:9px;flex:none">':'<div style="width:64px;height:64px;display:grid;place-items:center;background:#e3f3fb;border-radius:9px;flex:none;font-size:25px">🫧</div>')+'<div style="flex:1;min-width:0"><button type="button" data-product-action="edit" data-index="'+i+'" style="padding:4px 0;background:transparent;color:#075985;text-align:left;font-weight:850;font-size:16px;white-space:normal">'+esc(r.name||'Producto sin nombre')+'</button><div class="muted">'+esc(r.unit||'')+' · Minorista '+money(r.retail_price??r.price)+' · Mayorista '+money(r.wholesale_price)+'</div><div class="row" style="justify-content:flex-start;margin-top:7px"><button type="button" class="secondary" data-product-action="edit" data-index="'+i+'">Editar producto</button><button type="button" class="secondary" data-product-action="photo" data-index="'+i+'">Subir / cambiar foto</button></div></div></article>').join('')+'</div>':'<p class="muted">Todavía no hay productos cargados.</p>')+'<p class="muted">Se muestran hasta 100 productos.</p>';
   $('add').onclick=()=>form('products');
