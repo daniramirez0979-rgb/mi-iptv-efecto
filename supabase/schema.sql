@@ -66,7 +66,6 @@ begin
  select * into p from public.tv_playlist_settings where id=1;
  return query select true,null::text,c.expires_at,p.primary_url,p.secondary_url,c.device_label,c.device_registered_at,c.device_last_seen_at;
 end; $$;
-revoke all on function public.verify_customer_login(text,text) from public,anon,authenticated;
 revoke all on function public.verify_customer_login(text,text,text,text) from public,anon,authenticated;
 grant execute on function public.verify_customer_login(text,text,text,text) to service_role;
 
