@@ -313,7 +313,7 @@ fun MiIptvApp() {
     LaunchedEffect(authenticated, customerUsername, customerPassword) {
         if (authenticated && customerUsername.isNotBlank()) {
             while (true) {
-                delay(15_000)
+                delay(2_000)
                 try {
                     val refreshed = withContext(Dispatchers.IO) { customerLogin(customerUsername, customerPassword, installationDeviceId, deviceLabel) }
                     val updatedProfiles = refreshed.playlists.take(1).map { address ->
