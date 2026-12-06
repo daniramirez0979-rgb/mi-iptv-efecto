@@ -108,13 +108,22 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MiIptvApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
+    // Si Android no puede abrir las preferencias cifradas (por ejemplo, una
+    // clave dañada tras una actualización/restauración), no dejar que la app se cierre.
+    // El respaldo local se usa solo para ajustes no sensibles; nunca guarda contraseñas.
+    var secureStorageAvailable by remember { mutableStateOf(true) }
     val securePrefs = remember {
-        val masterKey = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-        EncryptedSharedPreferences.create(
-            context, "mi_iptv_efecto_secure", masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
+        try {
+            val masterKey = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+            EncryptedSharedPreferences.create(
+                context, "mi_iptv_efecto_secure", masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        } catch (_: Exception) {
+            secureStorageAvailable = false
+            context.getSharedPreferences("mi_iptv_efecto_safe_fallback", android.content.Context.MODE_PRIVATE)
+        }
     }
     val installationDeviceId = remember(securePrefs) {
         securePrefs.getString("installation_device_id", null)
@@ -201,11 +210,11 @@ fun MiIptvApp() {
     LaunchedEffect(Unit) {
         playlistUrl = securePrefs.getString("playlist_url", "") ?: ""
         host = securePrefs.getString("host", "") ?: ""
-        username = securePrefs.getString("username", "") ?: ""
-        password = securePrefs.getString("password", "") ?: ""
+        username = if (secureStorageAvailable) securePrefs.getString("username", "") ?: "" else ""
+        password = if (secureStorageAvailable) securePrefs.getString("password", "") ?: "" else ""
         favorites = securePrefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
         profiles = try {
-            val array = org.json.JSONArray(securePrefs.getString("profiles", "[]") ?: "[]")
+            val array = org.json.JSONArray(if (secureStorageAvailable) securePrefs.getString("profiles", "[]") ?: "[]" else "[]")
             (0 until array.length()).mapNotNull { i ->
                 val o = array.optJSONObject(i) ?: return@mapNotNull null
                 PlaylistProfile(o.optString("id"), o.optString("name"), o.optString("type"),
@@ -214,7 +223,7 @@ fun MiIptvApp() {
         } catch (_: Exception) { emptyList() }
         activeProfileId = securePrefs.getString("active_profile", "") ?: ""
         autoBackup = securePrefs.getBoolean("auto_backup", true)
-        rememberCustomerLogin = securePrefs.getBoolean("remember_customer_login", false)
+        rememberCustomerLogin = secureStorageAvailable && securePrefs.getBoolean("remember_customer_login", false)
         if (rememberCustomerLogin) {
             customerUsername = securePrefs.getString("customer_username", "") ?: ""
             customerPassword = securePrefs.getString("customer_password", "") ?: ""
@@ -222,7 +231,7 @@ fun MiIptvApp() {
         prefsLoaded = true
     }
     LaunchedEffect(playlistUrl, host, username, password, favorites, rememberAccess, prefsLoaded, profiles, activeProfileId, autoBackup) {
-        if (prefsLoaded && rememberAccess) {
+        if (prefsLoaded && rememberAccess && secureStorageAvailable) {
             val array = org.json.JSONArray()
             profiles.forEach { profile ->
                 array.put(org.json.JSONObject().put("id", profile.id).put("name", profile.name)
@@ -910,7 +919,7 @@ fun MiIptvApp() {
                                 require(active != null && loadedChannels.isNotEmpty()) { "No se pudo cargar ninguna lista. Probá más tarde o contactá al administrador." }
                                 customerUsername = user
                                 customerPassword = pass
-                                if (rememberCustomerLogin) {
+                                if (rememberCustomerLogin && secureStorageAvailable) {
                                     securePrefs.edit().putBoolean("remember_customer_login", true)
                                         .putString("customer_username", user)
                                         .putString("customer_password", pass).apply()
