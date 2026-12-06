@@ -88,7 +88,7 @@ Deno.serve(async req=>{
   }
   if(a==="release_device"){
    const id=String(b.id||"");if(!id)return json({error:"Usuario inválido."},400);
-   const {error}=await db.from("tv_customers").update({device_id:null,device_label:null,device_registered_at:null}).eq("id",id);
+   const {error}=await db.from("tv_customers").update({device_id:null,device_label:null,device_registered_at:null,device_last_seen_at:null}).eq("id",id);
    if(error)throw error;return json({ok:true});
   }
   if(a==="status"){const {error}=await db.from("tv_customers").update({active:!!b.active}).eq("id",b.id);if(error)throw error;return json({ok:true})}
