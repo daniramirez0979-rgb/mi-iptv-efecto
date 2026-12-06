@@ -72,7 +72,7 @@ Deno.serve(async req=>{
    if(error)throw error;return json({ok:true});
   }
   if(a==="list"){
-   const {data,error}=await db.from("tv_customers").select("id,username,active,expires_at,created_at,device_id,device_label,device_registered_at").order("created_at",{ascending:false});
+   const {data,error}=await db.from("tv_customers").select("id,username,active,expires_at,created_at,device_id,device_label,device_registered_at,device_last_seen_at").order("created_at",{ascending:false});
    if(error)throw error;return json({users:data});
   }
   if(a==="renew"){
