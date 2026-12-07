@@ -268,7 +268,7 @@ fun MiIptvApp() {
                 delay(1000)
                 if (!adConfig.enabled || adBitmap == null) { scheduled = false; continue }
                 if (!scheduled) { nextAt = System.currentTimeMillis() + adConfig.initialDelayMinutes * 60_000L; scheduled = true }
-                if (System.currentTimeMillis() >= nextAt && ((section == Section.HOME && selected == null) || (selected != null && isFullscreen)) && !showAd) { showAd = true; nextAt = System.currentTimeMillis() + adConfig.intervalMinutes * 60_000L }
+                if (System.currentTimeMillis() >= nextAt && ((section == Section.HOME && selected == null) || (selected != null && !playingMovie)) && !showAd) { showAd = true; nextAt = System.currentTimeMillis() + adConfig.intervalMinutes * 60_000L }
             }
         } else { showAd = false }
     }

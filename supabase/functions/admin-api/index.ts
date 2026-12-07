@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type"};
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
- const json=(x,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...cors,"Content-Type":"application/json"}});
+ const json=(x,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
  try{
   const url=Deno.env.get("SUPABASE_URL")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!,key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const auth=req.headers.get("Authorization")||"",userClient=createClient(url,anon,{global:{headers:{Authorization:auth}}});
@@ -83,8 +83,9 @@ Deno.serve(async req=>{
    const current=customer.expires_at?Date.parse(customer.expires_at):0;
    const base=Math.max(Number.isFinite(current)?current:0,Date.now());
    const expires_at=new Date(base+days*86400000).toISOString();
-   const {error}=await db.from("tv_customers").update({expires_at,active:true}).eq("id",id);
-   if(error)throw error;return json({ok:true,expires_at});
+   const {data:updated,error}=await db.from("tv_customers").update({expires_at,active:true}).eq("id",id).select("id,expires_at").maybeSingle();
+   if(error)throw error;if(!updated)return json({error:"No se pudo confirmar la actualización del vencimiento."},409);
+   return json({ok:true,expires_at:updated.expires_at});
   }
   if(a==="release_device"){
    const id=String(b.id||"");if(!id)return json({error:"Usuario inválido."},400);
