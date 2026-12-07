@@ -41,7 +41,7 @@ $("saveAd").onclick=async()=>{try{await call("set_ad",{image_url:$("adImageUrl")
 async function loadAppUpdate(){
  try{
   const r=await call("get_app_update");
-  const readyVersion=545;
+  const readyVersion=547;
   if(Number(r.version_code||0)<readyVersion){
    $("appVersionCode").value=String(readyVersion);
    $("appVersionName").value="2.3";
