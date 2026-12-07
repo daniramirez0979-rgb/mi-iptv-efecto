@@ -2,3 +2,6 @@ project_id = "zumorvkalqehzztvosce"
 
 [functions.app-update-check]
 verify_jwt = false
+
+[functions.tv-advertisement]
+verify_jwt = false
