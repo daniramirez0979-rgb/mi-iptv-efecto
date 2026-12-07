@@ -168,9 +168,9 @@ jobs:
         run: |
           set -e
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
-          NEW_PACKAGE="$("$BUILD_TOOLS/aapt" dump badging Efecto-TV-2.2.apk | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
-          NEW_VERSION="$("$BUILD_TOOLS/aapt" dump badging Efecto-TV-2.2.apk | sed -n "s/.* versionName='\\([^']*\\)'.*/\\1/p" | head -n1)"
-          NEW_CERT="$("$BUILD_TOOLS/apksigner" verify --print-certs Efecto-TV-2.2.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1 | tr 'A-F' 'a-f')"
+          NEW_PACKAGE="$("$BUILD_TOOLS/aapt" dump badging Efecto-TV-2.3.apk | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          NEW_VERSION="$("$BUILD_TOOLS/aapt" dump badging Efecto-TV-2.3.apk | sed -n "s/.* versionName='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          NEW_CERT="$("$BUILD_TOOLS/apksigner" verify --print-certs Efecto-TV-2.3.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1 | tr 'A-F' 'a-f')"
           KEY_CERT="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr 'A-F' 'a-f')"
           echo "Paquete: $NEW_PACKAGE"
           echo "Versión visible: $NEW_VERSION"
@@ -188,8 +188,8 @@ jobs:
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
-          name: Efecto-TV-2.2
-          path: Efecto-TV-2.2.apk
+          name: Efecto-TV-2.3
+          path: Efecto-TV-2.3.apk
           if-no-files-found: error
 
       - name: Publicar nueva instalación estable de Efecto TV
@@ -198,5 +198,5 @@ jobs:
         with:
           tag_name: efecto-tv-2.3
           name: EFECTO TV 2.3
-          files: Efecto-TV-2.2.apk
+          files: Efecto-TV-2.3.apk
           make_latest: true
