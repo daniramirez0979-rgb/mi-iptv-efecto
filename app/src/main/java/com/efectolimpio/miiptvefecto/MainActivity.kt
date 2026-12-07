@@ -20,6 +20,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -510,7 +512,7 @@ fun MiIptvApp() {
 
             // Navigation rail works well on wide Android TV screens and tablets.
             if (!isFullscreen) Column(
-                Modifier.width(72.dp).fillMaxHeight().background(Color(0xFF06131F)).padding(vertical = 12.dp),
+                Modifier.width(96.dp).fillMaxHeight().background(Color(0xFF06131F)).padding(vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -518,21 +520,38 @@ fun MiIptvApp() {
                 Spacer(Modifier.height(8.dp))
                 Section.values().filter { it != Section.SETTINGS }.forEach { item ->
                     val active = section == item
+                    var focused by remember(item) { mutableStateOf(false) }
                     Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 7.dp)
-                            .background(if (active) Panel2 else Color.Transparent, RoundedCornerShape(13.dp))
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp)
+                            .onFocusChanged { focused = it.isFocused }
+                            .border(
+                                width = if (focused) 3.dp else if (active) 2.dp else 0.dp,
+                                color = if (focused) White else if (active) Cyan else Color.Transparent,
+                                shape = RoundedCornerShape(13.dp)
+                            )
+                            .background(
+                                color = if (focused) Color(0xFF1C607A) else if (active) Color(0xFF123F59) else Color.Transparent,
+                                shape = RoundedCornerShape(13.dp)
+                            )
                             .clickable { section = item; selected = null; playingMovie = false }
                             .focusable()
-                            .padding(vertical = 13.dp),
+                            .padding(vertical = 13.dp, horizontal = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(sectionIcon(item), null, tint = if (active) Cyan else Muted, modifier = Modifier.size(27.dp))
+                        Icon(sectionIcon(item), null, tint = if (active || focused) Cyan else Muted, modifier = Modifier.size(if (active || focused) 29.dp else 27.dp))
                         Spacer(Modifier.height(5.dp))
-                        Text(item.label.substringBefore(" "), color = if (active) White else Muted, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                        Text(
+                            item.label,
+                            color = if (active || focused) White else Muted,
+                            fontSize = 11.sp,
+                            fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 2,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                Text("1.1", color = Muted, fontSize = 10.sp)
+                Text("2.3", color = Muted, fontSize = 10.sp)
             }
 
             Column(Modifier.fillMaxSize().then(if (isFullscreen) Modifier else Modifier.padding(horizontal = 8.dp, vertical = 8.dp))) {
