@@ -113,10 +113,10 @@ jobs:
           s, n = re.subn(r'versionCode\s*=\s*\d+', 'versionCode = ' + os.environ["GITHUB_RUN_NUMBER"], s, count=1)
           if n != 1:
               raise SystemExit("No se pudo actualizar versionCode")
-          if 'versionName = "2.2"' not in s:
-              raise SystemExit("La versión visible de la app no es 2.2; se cancela la publicación.")
+          if 'versionName = "2.3"' not in s:
+              raise SystemExit("La versión visible de la app no es 2.3; se cancela la publicación.")
           p.write_text(s)
-          print("Versión visible de APK: 2.2; versionCode:", os.environ["GITHUB_RUN_NUMBER"])
+          print("Versión visible de APK: 2.3; versionCode:", os.environ["GITHUB_RUN_NUMBER"])
           PY
 
       - name: Configurar firma permanente en Gradle
@@ -160,8 +160,8 @@ jobs:
         run: |
           APK_PATH="$(find . -type f -path "*/app/build/outputs/apk/debug/app-debug.apk" | head -n 1)"
           test -n "$APK_PATH"
-          cp "$APK_PATH" Efecto-TV-2.2.apk
-          test -s Efecto-TV-2.2.apk
+          cp "$APK_PATH" Efecto-TV-2.3.apk
+          test -s Efecto-TV-2.3.apk
 
       - name: Verificar identidad de la nueva aplicación
         id: compatibility
@@ -176,7 +176,7 @@ jobs:
           echo "Versión visible: $NEW_VERSION"
           echo "Certificado APK SHA-256: $NEW_CERT"
           echo "Certificado clave permanente SHA-256: $KEY_CERT"
-          if [ "$SIGNING_READY" = "true" ] && [ "$NEW_PACKAGE" = "com.efectolimpio.miiptvefecto.nueva3" ] && [ "$NEW_VERSION" = "2.2" ] && [ -n "$KEY_CERT" ] && [ "$NEW_CERT" = "$KEY_CERT" ]; then
+          if [ "$SIGNING_READY" = "true" ] && [ "$NEW_PACKAGE" = "com.efectolimpio.miiptvefecto.nueva3" ] && [ "$NEW_VERSION" = "2.3" ] && [ -n "$KEY_CERT" ] && [ "$NEW_CERT" = "$KEY_CERT" ]; then
             echo "UPDATE_COMPATIBLE=true" >> "$GITHUB_ENV"
             echo "Identidad y versión nueva verificadas."
           else
@@ -196,7 +196,7 @@ jobs:
         if: env.SIGNING_READY == 'true' && env.UPDATE_COMPATIBLE == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: efecto-tv-2.2
-          name: EFECTO TV 2.2
+          tag_name: efecto-tv-2.3
+          name: EFECTO TV 2.3
           files: Efecto-TV-2.2.apk
           make_latest: true
