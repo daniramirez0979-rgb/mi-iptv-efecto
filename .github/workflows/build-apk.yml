@@ -103,20 +103,16 @@ jobs:
                   print("El reproductor ya tiene la referencia actualizada; se conserva el código")
           PY
 
-      - name: Asignar versión a la APK
+      - name: Verificar versión de la APK
         run: |
           python3 - <<'PY'
-          import os, re
           from pathlib import Path
-          p = Path("app/build.gradle.kts")
-          s = p.read_text()
-          s, n = re.subn(r'versionCode\s*=\s*\d+', 'versionCode = ' + os.environ["GITHUB_RUN_NUMBER"], s, count=1)
-          if n != 1:
-              raise SystemExit("No se pudo actualizar versionCode")
+          s = Path("app/build.gradle.kts").read_text()
+          if 'versionCode = 547' not in s:
+              raise SystemExit("El versionCode debe ser 547 para esta publicación.")
           if 'versionName = "2.3"' not in s:
               raise SystemExit("La versión visible de la app no es 2.3; se cancela la publicación.")
-          p.write_text(s)
-          print("Versión visible de APK: 2.3; versionCode:", os.environ["GITHUB_RUN_NUMBER"])
+          print("Versión visible de APK: 2.3; versionCode: 547")
           PY
 
       - name: Configurar firma permanente en Gradle
