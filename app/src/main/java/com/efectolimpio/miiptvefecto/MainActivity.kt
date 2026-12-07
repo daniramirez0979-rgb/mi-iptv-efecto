@@ -70,7 +70,7 @@ private val Muted = Color(0xFF9BB2C2)
 // Limita el consumo de memoria al iniciar sesión en TV Box con poca RAM.
 
 data class Channel(val name: String, val url: String, val group: String = "Canales")
-data class CatalogItem(val id: String, val name: String, val category: String, val image: String = "", val extension: String = "mp4")
+data class CatalogItem(val id: String, val name: String, val category: String, val image: String = "", val extension: String = "mp4", val url: String = "")
 data class PlaylistProfile(
     val id: String, val name: String, val type: String,
     val address: String, val username: String = "", val password: String = ""
@@ -419,8 +419,16 @@ fun MiIptvApp() {
                     context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                         ?: error("No se pudo abrir el archivo")
                 }
-                channels = parseM3u(text)
-                status = "Se cargaron ${channels.size} canales."
+                val content = parseM3uCatalog(text)
+                player.stop()
+                selected = null
+                channels = content.first
+                movies = content.second
+                moviesLoaded = true
+                series = emptyList()
+                selectedSeries = null
+                episodes = emptyList()
+                status = "Lista separada automáticamente: ${channels.size} canales y ${movies.size} películas."
                 section = Section.LIVE
             } catch (e: Exception) { status = "No se pudo leer: ${e.message ?: "error"}" }
             loading = false
@@ -834,10 +842,12 @@ fun MiIptvApp() {
                             } else LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 items(movies, key = { it.id }) { item ->
                                     CatalogRow(item.name, item.category) {
-                                        val ext = item.extension.ifBlank { "mp4" }
-                                        val access = providerAccess(playlistUrl)
-                                        if (access == null) status = "No se pudo leer el acceso de la lista principal."
-                                        else { playingMovie = true; selected = Channel(item.name, access.movieUrl(item.id, ext), item.category) }
+                                        val movieUrl = item.url.ifBlank {
+                                            val access = providerAccess(playlistUrl)
+                                            if (access == null) "" else access.movieUrl(item.id, item.extension.ifBlank { "mp4" })
+                                        }
+                                        if (movieUrl.isBlank()) status = "No se pudo obtener el enlace de esta película."
+                                        else { playingMovie = true; selected = Channel(item.name, movieUrl, item.category) }
                                     }
                                 }
                             }
@@ -910,7 +920,17 @@ fun MiIptvApp() {
                                     loading = true; status = "Descargando lista…"
                                     try {
                                         val body = withContext(Dispatchers.IO) { downloadText(playlistUrl.trim()) }
-                                        channels = parseM3u(body); status = "Se cargaron ${channels.size} canales."; section = Section.LIVE
+                                        val content = parseM3uCatalog(body)
+                                        player.stop()
+                                        selected = null
+                                        channels = content.first
+                                        movies = content.second
+                                        moviesLoaded = true
+                                        series = emptyList()
+                                        selectedSeries = null
+                                        episodes = emptyList()
+                                        status = "Lista separada automáticamente: ${channels.size} canales y ${movies.size} películas."
+                                        section = Section.LIVE
                                     } catch (e: Exception) { status = "Error al cargar: ${e.message ?: "revisá el enlace"}" }
                                     loading = false
                                 }
@@ -953,8 +973,21 @@ fun MiIptvApp() {
                                         require(username.isNotBlank() && password.isNotBlank()) { "Completá usuario y contraseña." }
                                         val api = "$base/player_api.php?username=${Uri.encode(username)}&password=${Uri.encode(password)}&action=get_live_streams"
                                         val body = withContext(Dispatchers.IO) { downloadText(api) }
-                                        channels = parseXtream(body, base, username, password)
-                                        status = "Se cargaron ${channels.size} canales."; section = Section.LIVE
+                                        val loadedChannels = parseXtream(body, base, username, password)
+                                        val vodJson = withContext(Dispatchers.IO) {
+                                            downloadText("$base/player_api.php?username=${Uri.encode(username)}&password=${Uri.encode(password)}&action=get_vod_streams")
+                                        }
+                                        val loadedMovies = parseCatalog(vodJson)
+                                        player.stop()
+                                        selected = null
+                                        channels = loadedChannels
+                                        movies = loadedMovies
+                                        moviesLoaded = true
+                                        series = emptyList()
+                                        selectedSeries = null
+                                        episodes = emptyList()
+                                        status = "Lista separada automáticamente: ${channels.size} canales y ${movies.size} películas."
+                                        section = Section.LIVE
                                     } catch (e: Exception) { status = "No se pudo conectar: ${e.message ?: "verificá los datos"}" }
                                     loading = false
                                 }
@@ -1354,6 +1387,33 @@ private fun downloadM3uChannels(address: String): List<Channel> {
     } finally {
         connection.disconnect()
     }
+}
+
+// Divide una lista M3U en TV en vivo y películas. Conserva el enlace VOD original.
+private fun parseM3uCatalog(text: String): Pair<List<Channel>, List<CatalogItem>> {
+    val live = mutableListOf<Channel>()
+    val vod = mutableListOf<CatalogItem>()
+    var name = "Canal"
+    var group = "Canales"
+    text.lineSequence().forEach { raw ->
+        val line = raw.trim()
+        if (line.startsWith("#EXTINF", true)) {
+            name = line.substringAfterLast(',').trim().ifBlank { "Contenido" }
+            group = Regex("""group-title="([^"]*)"""").find(line)?.groupValues?.get(1) ?: "Sin categoría"
+        } else if (line.isNotBlank() && !line.startsWith("#") &&
+            (line.startsWith("http://") || line.startsWith("https://"))) {
+            if (isLivePlaylistEntry(group, line)) {
+                live += Channel(name, line, group)
+            } else {
+                val path = line.substringBefore('?').substringBefore('#')
+                val ext = path.substringAfterLast('.', "mp4").ifBlank { "mp4" }
+                vod += CatalogItem(id = line, name = name, category = group, extension = ext, url = line)
+            }
+            name = "Canal"
+            group = "Canales"
+        }
+    }
+    return live to vod
 }
 
 private fun parseM3u(text: String): List<Channel> {
