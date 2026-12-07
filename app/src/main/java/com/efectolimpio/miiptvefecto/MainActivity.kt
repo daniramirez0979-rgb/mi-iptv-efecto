@@ -4,6 +4,10 @@ import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.content.Intent
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
 import android.content.pm.ActivityInfo
 import android.view.View
 import android.os.Bundle
@@ -184,6 +188,8 @@ fun MiIptvApp() {
     var customerPassword by remember { mutableStateOf("") }
     var rememberCustomerLogin by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    var updateInstalling by remember { mutableStateOf(false) }
+    var showFullscreenChannels by remember { mutableStateOf(false) }
     var adConfig by remember { mutableStateOf(TvAdConfig()) }
     var adBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showAd by remember { mutableStateOf(false) }
@@ -298,6 +304,7 @@ fun MiIptvApp() {
     }
     // La Activity declara configChanges para conservar sesión y reproductor al girar.
     LaunchedEffect(isFullscreen) {
+        if (!isFullscreen) showFullscreenChannels = false
         val activity = context as? android.app.Activity
         activity?.requestedOrientation = if (isFullscreen) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         activity?.window?.decorView?.systemUiVisibility = if (isFullscreen) (
@@ -452,11 +459,40 @@ fun MiIptvApp() {
                 title = { Text("Nueva actualización de EFECTO TV") },
                 text = { Text(updateDialog!!.second.ifBlank { "El administrador autorizó una nueva versión." }) },
                 confirmButton = {
-                    TextButton(onClick = {
-                        val link = updateDialog!!.third
-                        updateDialog = null
-                        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } catch (_: Exception) { }
-                    }) { Text("ACTUALIZAR APK") }
+                    TextButton(enabled = !updateInstalling, onClick = {
+                        val pending = updateDialog
+                        if (pending != null) {
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                                !context.packageManager.canRequestPackageInstalls()) {
+                                try {
+                                    context.startActivity(Intent(
+                                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                        Uri.parse("package:${context.packageName}")
+                                    ))
+                                } catch (_: Exception) {
+                                    android.widget.Toast.makeText(context, "Permití instalar aplicaciones para actualizar Efecto TV.", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            } else {
+                                scope.launch {
+                                    updateInstalling = true
+                                    try {
+                                        val apk = withContext(Dispatchers.IO) { downloadUpdateApk(pending.third, context) }
+                                        val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+                                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(apkUri, "application/vnd.android.package-archive")
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        context.startActivity(installIntent)
+                                        updateDialog = null
+                                    } catch (e: Exception) {
+                                        android.widget.Toast.makeText(context, "No se pudo descargar la actualización: ${e.message ?: "error"}", android.widget.Toast.LENGTH_LONG).show()
+                                    } finally {
+                                        updateInstalling = false
+                                    }
+                                }
+                            }
+                        }
+                    }) { Text(if (updateInstalling) "DESCARGANDO..." else "DESCARGAR E INSTALAR") }
                 },
                 dismissButton = { TextButton(onClick = { updateDialog = null }) { Text("Ahora no") } }
             )
@@ -555,6 +591,59 @@ fun MiIptvApp() {
                             view.useController = true
                         }, modifier = Modifier.fillMaxSize())
                         if (isFullscreen) {
+                            val currentChannelIndex = argentineChannels.indexOfFirst { it.url == selected?.url }
+                            Row(
+                                modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                                    .background(Color(0xCC071827), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    enabled = currentChannelIndex > 0,
+                                    onClick = { selected = argentineChannels[currentChannelIndex - 1] }
+                                ) { Text("CH −", color = White, fontWeight = FontWeight.Bold) }
+                                TextButton(onClick = { showFullscreenChannels = !showFullscreenChannels }) {
+                                    Icon(Icons.Default.LiveTv, contentDescription = null, tint = Cyan)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("CANALES", color = White, fontWeight = FontWeight.Bold)
+                                }
+                                TextButton(
+                                    enabled = currentChannelIndex >= 0 && currentChannelIndex < argentineChannels.lastIndex,
+                                    onClick = { if (currentChannelIndex >= 0 && currentChannelIndex < argentineChannels.lastIndex) selected = argentineChannels[currentChannelIndex + 1] }
+                                ) { Text("CH +", color = White, fontWeight = FontWeight.Bold) }
+                            }
+                            if (showFullscreenChannels) {
+                                Column(
+                                    modifier = Modifier.align(Alignment.CenterEnd).padding(12.dp)
+                                        .width(300.dp).fillMaxHeight(0.88f)
+                                        .background(Color(0xEE071827), RoundedCornerShape(16.dp))
+                                        .padding(10.dp)
+                                ) {
+                                    Text("ELEGIR CANAL", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Spacer(Modifier.height(6.dp))
+                                    LazyColumn(Modifier.weight(1f)) {
+                                        items(argentineChannels, key = { it.url }) { channel ->
+                                            TextButton(
+                                                onClick = {
+                                                    selected = channel
+                                                    showFullscreenChannels = false
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    channel.name,
+                                                    color = if (channel.url == selected?.url) Cyan else White,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                    }
+                                    TextButton(onClick = { showFullscreenChannels = false }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("CERRAR")
+                                    }
+                                }
+                            }
                             IconButton(
                                 onClick = { isFullscreen = false },
                                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
@@ -1463,4 +1552,44 @@ private fun fetchAuthorizedAppUpdate(): QuadUpdate? {
         }
     } finally { connection.disconnect() }
 }
+private fun downloadUpdateApk(url: String, context: android.content.Context): File {
+    require(url.startsWith("https://", ignoreCase = true)) { "El enlace de actualización no es seguro." }
+    val directory = File(context.cacheDir, "updates").apply { mkdirs() }
+    val partial = File(directory, "efecto-tv-update.apk.part")
+    val destination = File(directory, "efecto-tv-update.apk")
+    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 15000
+        readTimeout = 30000
+        instanceFollowRedirects = true
+        setRequestProperty("User-Agent", "EFECTO-TV-Android")
+    }
+    try {
+        if (connection.responseCode !in 200..299) error("El servidor respondió ${connection.responseCode}.")
+        if (!connection.url.protocol.equals("https", true)) error("La descarga dejó de usar HTTPS.")
+        val maxBytes = 250L * 1024L * 1024L
+        if (connection.contentLengthLong > maxBytes) error("La APK supera el tamaño permitido.")
+        connection.inputStream.use { input ->
+            FileOutputStream(partial).use { output ->
+                val buffer = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > maxBytes) error("La APK supera el tamaño permitido.")
+                    output.write(buffer, 0, count)
+                }
+                output.fd.sync()
+            }
+        }
+        if (!partial.isFile || partial.length() < 1024L) error("El archivo descargado está incompleto.")
+        if (destination.exists()) destination.delete()
+        if (!partial.renameTo(destination)) error("No se pudo preparar el instalador.")
+        return destination
+    } finally {
+        connection.disconnect()
+        if (partial.exists()) partial.delete()
+    }
+}
+
 private data class QuadUpdate(val first: Int, val second: String, val third: String, val fourth: String)
