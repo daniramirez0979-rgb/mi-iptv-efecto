@@ -1132,12 +1132,19 @@ fun MiIptvApp() {
 }
 
 @Composable private fun HomeTile(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Card(modifier.clickable(onClick = onClick).focusable(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(15.dp)) {
+    var focused by remember { mutableStateOf(false) }
+    Card(
+        modifier.onFocusChanged { focused = it.isFocused }
+            .border(if (focused) 4.dp else 1.dp, if (focused) Color(0xFFFFE600) else Color(0xFF24465C), RoundedCornerShape(15.dp))
+            .clickable(onClick = onClick).focusable(),
+        colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFFFFE600) else Panel),
+        shape = RoundedCornerShape(15.dp)
+    ) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
-            Icon(icon, null, tint = Cyan, modifier = Modifier.size(27.dp))
+            Icon(icon, null, tint = if (focused) Navy else Cyan, modifier = Modifier.size(27.dp))
             Spacer(Modifier.height(12.dp))
-            Text(title, color = White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text(subtitle, color = Muted, fontSize = 10.sp)
+            Text(title, color = if (focused) Navy else White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(subtitle, color = if (focused) Navy else Muted, fontSize = 10.sp)
         }
     }
 }
@@ -1167,36 +1174,43 @@ fun MiIptvApp() {
 }
 
 @Composable private fun ChannelRow(channel: Channel, favorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).focusable(),
-        colors = CardDefaults.cardColors(containerColor = Panel),
+        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+            .border(if (focused) 4.dp else 1.dp, if (focused) Color(0xFFFFE600) else Color(0xFF24465C), RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick).focusable(),
+        colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFFFFE600) else Panel),
         shape = RoundedCornerShape(12.dp)
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.PlayCircle, null, tint = Cyan, modifier = Modifier.size(32.dp))
+            Icon(Icons.Default.PlayCircle, null, tint = if (focused) Navy else Cyan, modifier = Modifier.size(32.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(channel.name, color = White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
-                Text(channel.group, color = Muted, fontSize = 12.sp, maxLines = 1)
+                Text(channel.name, color = if (focused) Navy else White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
+                Text(channel.group, color = if (focused) Navy else Muted, fontSize = 12.sp, maxLines = 1)
             }
             IconButton(onClick = onFavorite) {
-                Icon(if (favorite) Icons.Default.Star else Icons.Default.StarBorder, null, tint = if (favorite) Cyan else Muted)
+                Icon(if (favorite) Icons.Default.Star else Icons.Default.StarBorder, null, tint = if (focused) Navy else if (favorite) Cyan else Muted)
             }
         }
     }
 }
 
 @Composable private fun CatalogRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).focusable(),
-        colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(12.dp)) {
+    var focused by remember { mutableStateOf(false) }
+    Card(modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+        .border(if (focused) 4.dp else 1.dp, if (focused) Color(0xFFFFE600) else Color(0xFF24465C), RoundedCornerShape(12.dp))
+        .clickable(onClick = onClick).focusable(),
+        colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFFFFE600) else Panel),
+        shape = RoundedCornerShape(12.dp)) {
         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.PlayCircle, null, tint = Cyan, modifier = Modifier.size(27.dp))
+            Icon(Icons.Default.PlayCircle, null, tint = if (focused) Navy else Cyan, modifier = Modifier.size(27.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text(subtitle, color = Muted, fontSize = 10.sp)
+                Text(title, color = if (focused) Navy else White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(subtitle, color = if (focused) Navy else Muted, fontSize = 10.sp)
             }
-            Text("ABRIR", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+            Text("ABRIR", color = if (focused) Navy else Cyan, fontWeight = FontWeight.Bold, fontSize = 10.sp)
         }
     }
 }
