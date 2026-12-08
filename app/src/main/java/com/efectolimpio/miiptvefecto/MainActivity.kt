@@ -757,6 +757,16 @@ fun MiIptvApp() {
                                 Icon(Icons.Default.FullscreenExit, contentDescription = "Salir de pantalla completa",
                                     tint = Color.White, modifier = Modifier.size(32.dp))
                             }
+                            if (isFullscreen && !playingMovie && channels.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { showFullscreenChannels = !showFullscreenChannels },
+                                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                                        .background(Color(0x99000000), CircleShape).size(52.dp)
+                                ) {
+                                    Icon(Icons.Default.LiveTv, contentDescription = "Abrir guía de canales",
+                                        tint = Color.White, modifier = Modifier.size(28.dp))
+                                }
+                            }
                         }
                     }
                     LaunchedEffect(selected) {
