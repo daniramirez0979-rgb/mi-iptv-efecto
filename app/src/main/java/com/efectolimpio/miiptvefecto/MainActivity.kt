@@ -214,6 +214,7 @@ fun MiIptvApp() {
     var updateDialog by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var updateInstalling by remember { mutableStateOf(false) }
     var showFullscreenChannels by remember { mutableStateOf(false) }
+    var previewChannel by remember { mutableStateOf<Channel?>(null) }
     val fullscreenGuideFocusRequester = remember { FocusRequester() }
     LaunchedEffect(showFullscreenChannels) {
         if (showFullscreenChannels) {
@@ -670,7 +671,7 @@ fun MiIptvApp() {
                     val activePlayer = player
                     Box(
                         modifier = if (isFullscreen) Modifier.fillMaxSize()
-                            else Modifier.fillMaxWidth().weight(if (channels.isNotEmpty()) 0.68f else 1f)
+                            else Modifier.fillMaxWidth().weight(1f)
                     ) {
                         AndroidView(factory = { ctx ->
                             PlayerView(ctx).apply {
@@ -682,7 +683,89 @@ fun MiIptvApp() {
                         }, update = { view ->
                             view.resizeMode = if (isFullscreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                             view.useController = true
-                        }, modifier = Modifier.fillMaxSize())
+                        }, modifier = if (!isFullscreen && !playingMovie && channels.isNotEmpty())
+                            Modifier.fillMaxHeight().fillMaxWidth(0.62f).align(Alignment.CenterStart)
+                            else Modifier.fillMaxSize())
+
+                        // Guía permanente al costado del video, estilo Xuper TV.
+                        if (!isFullscreen && !playingMovie && channels.isNotEmpty()) {
+                            val currentIndex = channels.indexOfFirst { it.url == selected?.url }
+                            Column(
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                                    .fillMaxHeight().fillMaxWidth(0.38f)
+                                    .background(Color(0xFF0A1B2A))
+                                    .border(1.dp, Color(0xFF29445A))
+                                    .padding(if (isTvLayout) 12.dp else 6.dp)
+                            ) {
+                                Text("GUÍA DE CANALES", color = Cyan,
+                                    fontSize = if (isTvLayout) 17.sp else 11.sp,
+                                    fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                Text("${channels.size} disponibles", color = Muted,
+                                    fontSize = if (isTvLayout) 12.sp else 9.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Column(
+                                    Modifier.fillMaxWidth().background(Color(0xFF102A40), RoundedCornerShape(8.dp))
+                                        .padding(if (isTvLayout) 8.dp else 4.dp)
+                                ) {
+                                    Text("VISTA PREVIA", color = Cyan, fontSize = if (isTvLayout) 10.sp else 8.sp,
+                                        fontWeight = FontWeight.Bold)
+                                    Text(previewChannel?.name ?: selected?.name ?: "Elegí un canal",
+                                        color = White, fontSize = if (isTvLayout) 13.sp else 9.sp,
+                                        fontWeight = FontWeight.Bold, maxLines = 2)
+                                    Text(previewChannel?.group ?: selected?.group ?: "",
+                                        color = Muted, fontSize = if (isTvLayout) 10.sp else 8.sp, maxLines = 1)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                LazyColumn(
+                                    Modifier.weight(1f).fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    items(channels, key = { it.url }) { channel ->
+                                        val channelIndex = channels.indexOf(channel)
+                                        val active = channel.url == selected?.url
+                                        val focused = channel.url == previewChannel?.url
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth()
+                                                .background(
+                                                    if (active) Color(0xFF15516B) else if (focused) Color(0xFF203D54) else Color(0xFF10283A),
+                                                    RoundedCornerShape(7.dp)
+                                                )
+                                                .border(if (active || focused) 1.dp else 0.dp,
+                                                    if (active) Color(0xFFFFD54A) else Cyan, RoundedCornerShape(7.dp))
+                                                .onFocusChanged { state -> if (state.isFocused) previewChannel = channel }
+                                                .clickable {
+                                                    previewChannel = channel
+                                                    playingMovie = false
+                                                    selected = channel
+                                                }
+                                                .focusable()
+                                                .padding(horizontal = if (isTvLayout) 8.dp else 4.dp,
+                                                    vertical = if (isTvLayout) 9.dp else 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text((channelIndex + 1).toString().padStart(2, '0'),
+                                                color = if (active) Color(0xFFFFD54A) else Cyan,
+                                                fontSize = if (isTvLayout) 12.sp else 9.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                modifier = Modifier.width(if (isTvLayout) 28.dp else 20.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(channel.name, color = White,
+                                                    fontSize = if (isTvLayout) 13.sp else 9.sp,
+                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 2)
+                                                Text(channel.group, color = Muted,
+                                                    fontSize = if (isTvLayout) 10.sp else 7.sp, maxLines = 1)
+                                            }
+                                            if (active) Icon(Icons.Default.GraphicEq, null, tint = Color(0xFFFFD54A),
+                                                modifier = Modifier.size(if (isTvLayout) 17.dp else 12.dp))
+                                        }
+                                    }
+                                }
+                                Text("↑ ↓ recorrer · OK cambiar", color = Muted,
+                                    fontSize = if (isTvLayout) 10.sp else 7.sp, maxLines = 1)
+                            }
+                        }
+
                         if (isFullscreen && !playingMovie) {
                             val currentChannelIndex = channels.indexOfFirst { it.url == selected?.url }
                             val previousEnabled = currentChannelIndex > 0
@@ -965,17 +1048,7 @@ fun MiIptvApp() {
                                 }
                             }
                         }
-                        if (!isFullscreen && channels.isNotEmpty()) {
-                            val argentinaOnly = argentineChannels
-                            Text("CANALES ARGENTINOS  •  ${argentinaOnly.size}", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            LazyColumn(Modifier.fillMaxWidth().weight(0.32f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                items(argentinaOnly, key = { it.url }) { channel ->
-                                    ChannelRow(channel, favorites.contains(channel.url),
-                                        onClick = { playingMovie = false; selected = channel },
-                                        onFavorite = { favorites = if (favorites.contains(channel.url)) favorites - channel.url else favorites + channel.url })
-                                }
-                            }
-                        }
+
                     }
                 } else {
                     when (section) {
