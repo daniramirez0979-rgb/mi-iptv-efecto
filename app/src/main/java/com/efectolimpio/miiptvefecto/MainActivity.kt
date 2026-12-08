@@ -190,6 +190,7 @@ fun MiIptvApp() {
     var customerPassword by remember { mutableStateOf("") }
     var rememberCustomerLogin by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    var updatePromptedVersionCode by remember { mutableStateOf(0) }
     var updateInstalling by remember { mutableStateOf(false) }
     var showFullscreenChannels by remember { mutableStateOf(false) }
     var adConfig by remember { mutableStateOf(TvAdConfig()) }
@@ -276,14 +277,28 @@ fun MiIptvApp() {
     }
     LaunchedEffect(showAd) { if (showAd) { delay(adConfig.durationSeconds * 1000L); showAd = false } }
 
-    // Consulta silenciosa: el panel solo habilita el aviso cuando el administrador lo autoriza.
-    LaunchedEffect(Unit) {
-        try {
-            val info = withContext(Dispatchers.IO) { fetchAuthorizedAppUpdate() }
-            if (info != null && info.first > BuildConfig.VERSION_CODE) {
-                updateDialog = Triple(info.second, info.third, info.fourth)
+    // Consulta OTA automática mientras el usuario navega por los menús.
+    // No consulta ni interrumpe la reproducción; vuelve a comprobar cada 60 segundos.
+    LaunchedEffect(authenticated) {
+        if (authenticated) {
+            while (true) {
+                if (selected == null && updateDialog == null && !updateInstalling) {
+                    try {
+                        val info = withContext(Dispatchers.IO) { fetchAuthorizedAppUpdate() }
+                        if (info != null &&
+                            info.first > BuildConfig.VERSION_CODE &&
+                            info.first != updatePromptedVersionCode
+                        ) {
+                            updatePromptedVersionCode = info.first
+                            updateDialog = Triple(info.second, info.third, info.fourth)
+                        }
+                    } catch (_: Exception) {
+                        // Sin conexión: se reintenta en el siguiente ciclo.
+                    }
+                }
+                delay(60_000)
             }
-        } catch (_: Exception) { /* sin aviso si no hay conexión */ }
+        }
     }
 
     val httpFactory = remember {
@@ -1475,7 +1490,15 @@ private fun parseXtream(json: String, base: String, user: String, pass: String):
         val name = item.optString("name", "Canal $id")
         val ext = item.optString("container_extension", "m3u8").ifBlank { "m3u8" }
         val category = item.optString("category_name", "Canales")
-        if (id.isNotBlank()) result += Channel(name, "$base/live/${Uri.encode(user)}/${Uri.encode(pass)}/$id.$ext", category)
+        val streamType = item.optString("stream_type", "live").lowercase()
+        // Algunos proveedores mezclan respuestas o clasifican mal las categorías.
+        // Solo se muestran aquí entradas de TV en vivo; VOD queda fuera de esta lista.
+        val vodCategory = listOf("pelicul", "movie", "film", "vod", "serie", "series", "temporada", "episodio", "anime", "cine")
+            .any { category.lowercase().contains(it) }
+        val vodExtension = ext.lowercase() in setOf("mp4", "mkv", "avi", "mov", "wmv")
+        if (id.isNotBlank() && streamType == "live" && !vodCategory && !vodExtension) {
+            result += Channel(name, "$base/live/${Uri.encode(user)}/${Uri.encode(pass)}/$id.$ext", category)
+        }
     }
     return result
 }
@@ -1509,8 +1532,9 @@ private fun isLivePlaylistEntry(group: String, url: String): Boolean {
     val u = url.lowercase()
     val vodGroup = listOf("pelicul", "movie", "film", "vod", "serie", "series", "temporada", "episodio", "episode", "anime", "cine")
         .any { g.contains(it) }
-    val vodPath = listOf("/movie/", "/series/", "/vod/").any { u.contains(it) }
-    val vodFile = listOf(".mkv", ".avi", ".mp4", ".mov", ".wmv").any { u.substringBefore('?').endsWith(it) }
+    val path = u.substringBefore('?').substringBefore('#')
+    val vodPath = listOf("/movie/", "/series/", "/vod/").any { path.contains(it) }
+    val vodFile = listOf(".mkv", ".avi", ".mp4", ".mov", ".wmv").any { path.endsWith(it) }
     return !vodGroup && !vodPath && !vodFile
 }
 
