@@ -1897,63 +1897,32 @@ private fun fetchTvAdConfig(): TvAdConfig {
 }
 
 private fun fetchAuthorizedAppUpdate(): QuadUpdate? {
-    // Fuente primaria pequeña y directa: evita depender del endpoint /releases/latest,
-    // que puede fallar por límites o caché de la API de GitHub en algunos TV Box.
-    val metadataUrl = "https://raw.githubusercontent.com/daniramirez0979-rgb/mi-iptv-efecto/main/update.json?v=555"
-    try {
-        val metadataConnection = (URL(metadataUrl).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 8000
-            readTimeout = 8000
-            setRequestProperty("Cache-Control", "no-cache")
-            setRequestProperty("Pragma", "no-cache")
-            setRequestProperty("User-Agent", "Efecto-TV-Android")
-        }
-        try {
-            if (metadataConnection.responseCode in 200..299) {
-                val json = org.json.JSONObject(metadataConnection.inputStream.bufferedReader().use { it.readText() })
-                val code = json.optInt("version_code", 0)
-                val name = json.optString("version_name", "Efecto TV")
-                val message = json.optString("message", "Hay una nueva actualización de Efecto TV.")
-                val apk = json.optString("apk_url", "")
-                if (code > 0 && apk.startsWith("https://")) return QuadUpdate(code, name, message, apk)
-            }
-        } finally {
-            metadataConnection.disconnect()
-        }
-    } catch (_: Exception) {
-        // Si el archivo directo no responde, se intenta el endpoint de Releases.
-    }
-
-    val connection = (URL("https://api.github.com/repos/daniramirez0979-rgb/mi-iptv-efecto/releases/latest")
+    // La autorización y la versión vigente se leen SIEMPRE del panel de Supabase.
+    // GitHub solo aloja el APK; no debe poder activar una actualización por fuera del panel.
+    val connection = (URL("https://zumorvkalqehzztvosce.supabase.co/functions/v1/app-update-check")
         .openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = 10000
         readTimeout = 10000
-        setRequestProperty("Accept", "application/vnd.github+json")
+        setRequestProperty("apikey", "sb_publishable_feT-R_JGExnqwyIrJgw4TQ_H3I0PVXS")
+        setRequestProperty("Cache-Control", "no-cache")
+        setRequestProperty("Pragma", "no-cache")
         setRequestProperty("User-Agent", "Efecto-TV-Android")
-        setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
     }
     return try {
         if (connection.responseCode !in 200..299) return null
         val json = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        val body = json.optString("body", "")
-        val versionCode = Regex("""version_code\s*=\s*(\d+)""", RegexOption.IGNORE_CASE)
-            .find(body)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
-        val versionName = json.optString("name", json.optString("tag_name", ""))
-        val assets = json.optJSONArray("assets") ?: return null
-        var apkUrl = ""
-        for (i in 0 until assets.length()) {
-            val asset = assets.optJSONObject(i) ?: continue
-            if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
-                apkUrl = asset.optString("browser_download_url", "")
-                break
-            }
-        }
-        val message = body.lineSequence().firstOrNull { it.isNotBlank() && !it.contains("version_code", true) }
-            ?: "Hay una nueva actualización de Efecto TV."
-        if (versionCode <= 0 || !apkUrl.startsWith("https://")) null
+        // Si el panel no autoriza, no mostrar ningún aviso aunque exista un APK en GitHub.
+        if (!json.optBoolean("authorized", false)) return null
+        val versionCode = json.optInt("version_code", 0)
+        val versionName = json.optString("version_name", "Efecto TV")
+        val message = json.optString("message", "Hay una nueva actualización de Efecto TV.")
+        val apkUrl = json.optString("apk_url", "")
+        if (versionCode <= BuildConfig.VERSION_CODE || !apkUrl.startsWith("https://")) null
         else QuadUpdate(versionCode, versionName, message, apkUrl)
+    } catch (_: Exception) {
+        // Si el panel no responde, reintenta en la siguiente consulta; no activa fuentes alternativas.
+        null
     } finally {
         connection.disconnect()
     }
