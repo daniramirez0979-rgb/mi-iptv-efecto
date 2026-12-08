@@ -1774,23 +1774,40 @@ private fun fetchTvAdConfig(): TvAdConfig {
 }
 
 private fun fetchAuthorizedAppUpdate(): QuadUpdate? {
-    val connection = (URL("https://zumorvkalqehzztvosce.supabase.co/functions/v1/app-update-check").openConnection() as HttpURLConnection).apply {
+    // Consulta la última versión pública de GitHub Releases, sin depender de una
+    // tabla de Supabase que requiera activación manual.
+    val connection = (URL("https://api.github.com/repos/daniramirez0979-rgb/mi-iptv-efecto/releases/latest")
+        .openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
-        connectTimeout = 8000
-        readTimeout = 8000
-        setRequestProperty("apikey", "sb_publishable_feT-R_JGExnqwyIrJgw4TQ_H3I0PVXS")
+        connectTimeout = 10000
+        readTimeout = 10000
+        setRequestProperty("Accept", "application/vnd.github+json")
+        setRequestProperty("User-Agent", "Efecto-TV-Android")
+        setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
     }
     return try {
-        val body = connection.inputStream.bufferedReader().use { it.readText() }
-        val json = org.json.JSONObject(body)
-        if (!json.optBoolean("authorized", false)) null else {
-            val code = json.optInt("version_code", 0)
-            val name = json.optString("version_name", "")
-            val url = json.optString("apk_url", "")
-            val message = json.optString("message", "")
-            if (code <= 0 || !url.startsWith("https://")) null else QuadUpdate(code, name, message, url)
+        if (connection.responseCode !in 200..299) return null
+        val json = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        val body = json.optString("body", "")
+        val versionCode = Regex("""version_code\s*=\s*(\d+)""", RegexOption.IGNORE_CASE)
+            .find(body)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        val versionName = json.optString("name", json.optString("tag_name", ""))
+        val assets = json.optJSONArray("assets") ?: return null
+        var apkUrl = ""
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
+                apkUrl = asset.optString("browser_download_url", "")
+                break
+            }
         }
-    } finally { connection.disconnect() }
+        val message = body.lineSequence().firstOrNull { it.isNotBlank() && !it.contains("version_code", true) }
+            ?: "Hay una nueva actualización de Efecto TV."
+        if (versionCode <= 0 || !apkUrl.startsWith("https://")) null
+        else QuadUpdate(versionCode, versionName, message, apkUrl)
+    } finally {
+        connection.disconnect()
+    }
 }
 private fun downloadUpdateApk(url: String, context: android.content.Context): File {
     require(url.startsWith("https://", ignoreCase = true)) { "El enlace de actualización no es seguro." }
