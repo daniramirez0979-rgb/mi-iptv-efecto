@@ -1,6 +1,7 @@
 package com.efectolimpio.miiptvefecto
 
 import android.net.Uri
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.content.Intent
@@ -74,6 +75,20 @@ private val Cyan = Color(0xFF27C4D9)
 private val White = Color(0xFFF4F8FB)
 private val Muted = Color(0xFF9BB2C2)
 
+private fun safePrefString(prefs: SharedPreferences, key: String, fallback: String = ""): String =
+    try { prefs.getString(key, fallback) ?: fallback } catch (_: Exception) { fallback }
+
+private fun safePrefBoolean(prefs: SharedPreferences, key: String, fallback: Boolean): Boolean =
+    try { prefs.getBoolean(key, fallback) } catch (_: Exception) { fallback }
+
+private fun safePrefStringSet(prefs: SharedPreferences, key: String): Set<String> =
+    try { prefs.getStringSet(key, emptySet())?.toSet() ?: emptySet() } catch (_: Exception) { emptySet() }
+
+private inline fun safePrefWrite(action: () -> Unit) {
+    try { action() } catch (_: Exception) { /* Preferencias dañadas: no cerrar la aplicación. */ }
+}
+
+
 // Limita el consumo de memoria al iniciar sesión en TV Box con poca RAM.
 
 data class Channel(val name: String, val url: String, val group: String = "Canales")
@@ -138,10 +153,11 @@ fun MiIptvApp() {
         }
     }
     val installationDeviceId = remember(securePrefs) {
-        securePrefs.getString("installation_device_id", null)
-            ?: java.util.UUID.randomUUID().toString().also {
-                securePrefs.edit().putString("installation_device_id", it).apply()
+        safePrefString(securePrefs, "installation_device_id", "").ifBlank {
+            java.util.UUID.randomUUID().toString().also { id ->
+                safePrefWrite { securePrefs.edit().putString("installation_device_id", id).apply() }
             }
+        }
     }
     val deviceLabel = remember {
         "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim().take(80)
@@ -222,25 +238,25 @@ fun MiIptvApp() {
 
 
     LaunchedEffect(Unit) {
-        playlistUrl = securePrefs.getString("playlist_url", "") ?: ""
-        host = securePrefs.getString("host", "") ?: ""
-        username = if (secureStorageAvailable) securePrefs.getString("username", "") ?: "" else ""
-        password = if (secureStorageAvailable) securePrefs.getString("password", "") ?: "" else ""
-        favorites = securePrefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
+        playlistUrl = safePrefString(securePrefs, "playlist_url")
+        host = safePrefString(securePrefs, "host")
+        username = if (secureStorageAvailable) safePrefString(securePrefs, "username") else ""
+        password = if (secureStorageAvailable) safePrefString(securePrefs, "password") else ""
+        favorites = safePrefStringSet(securePrefs, "favorites")
         profiles = try {
-            val array = org.json.JSONArray(if (secureStorageAvailable) securePrefs.getString("profiles", "[]") ?: "[]" else "[]")
+            val array = org.json.JSONArray(if (secureStorageAvailable) safePrefString(securePrefs, "profiles", "[]") else "[]")
             (0 until array.length()).mapNotNull { i ->
                 val o = array.optJSONObject(i) ?: return@mapNotNull null
                 PlaylistProfile(o.optString("id"), o.optString("name"), o.optString("type"),
                     o.optString("address"), o.optString("username"), o.optString("password"))
             }.take(1)
         } catch (_: Exception) { emptyList() }
-        activeProfileId = securePrefs.getString("active_profile", "") ?: ""
-        autoBackup = securePrefs.getBoolean("auto_backup", true)
-        rememberCustomerLogin = secureStorageAvailable && securePrefs.getBoolean("remember_customer_login", false)
+        activeProfileId = safePrefString(securePrefs, "active_profile")
+        autoBackup = safePrefBoolean(securePrefs, "auto_backup", true)
+        rememberCustomerLogin = secureStorageAvailable && safePrefBoolean(securePrefs, "remember_customer_login", false)
         if (rememberCustomerLogin) {
-            customerUsername = securePrefs.getString("customer_username", "") ?: ""
-            customerPassword = securePrefs.getString("customer_password", "") ?: ""
+            customerUsername = safePrefString(securePrefs, "customer_username")
+            customerPassword = safePrefString(securePrefs, "customer_password")
         }
         prefsLoaded = true
     }
@@ -252,10 +268,12 @@ fun MiIptvApp() {
                     .put("type", profile.type).put("address", profile.address)
                     .put("username", profile.username).put("password", profile.password))
             }
-            securePrefs.edit().putString("playlist_url", playlistUrl)
-                .putString("host", host).putString("username", username).putString("password", password)
-                .putStringSet("favorites", favorites).putString("profiles", array.toString())
-                .putString("active_profile", activeProfileId).putBoolean("auto_backup", autoBackup).apply()
+            safePrefWrite {
+                securePrefs.edit().putString("playlist_url", playlistUrl)
+                    .putString("host", host).putString("username", username).putString("password", password)
+                    .putStringSet("favorites", favorites).putString("profiles", array.toString())
+                    .putString("active_profile", activeProfileId).putBoolean("auto_backup", autoBackup).apply()
+            }
         }
     }
 
@@ -1122,10 +1140,12 @@ fun MiIptvApp() {
                     onRememberLoginChange = { enabled ->
                         rememberCustomerLogin = enabled
                         if (enabled) {
-                            securePrefs.edit().putBoolean("remember_customer_login", true).apply()
+                            safePrefWrite { securePrefs.edit().putBoolean("remember_customer_login", true).apply() }
                         } else {
-                            securePrefs.edit().putBoolean("remember_customer_login", false)
-                                .remove("customer_username").remove("customer_password").apply()
+                            safePrefWrite {
+                                securePrefs.edit().putBoolean("remember_customer_login", false)
+                                    .remove("customer_username").remove("customer_password").apply()
+                            }
                             customerUsername = ""
                             customerPassword = ""
                         }
@@ -1158,9 +1178,11 @@ fun MiIptvApp() {
                                 customerUsername = user
                                 customerPassword = pass
                                 if (rememberCustomerLogin && secureStorageAvailable) {
-                                    securePrefs.edit().putBoolean("remember_customer_login", true)
-                                        .putString("customer_username", user)
-                                        .putString("customer_password", pass).apply()
+                                    safePrefWrite {
+                                        securePrefs.edit().putBoolean("remember_customer_login", true)
+                                            .putString("customer_username", user)
+                                            .putString("customer_password", pass).apply()
+                                    }
                                 }
                                 profiles = loaded
                                 activeProfileId = active!!.id
