@@ -195,4 +195,7 @@ jobs:
           tag_name: efecto-tv-2.8
           name: EFECTO TV 2.8
           files: Efecto-TV-2.8.apk
+          body: |
+            version_code=552
+            Actualización de Efecto TV para celular y Android TV.
           make_latest: true
