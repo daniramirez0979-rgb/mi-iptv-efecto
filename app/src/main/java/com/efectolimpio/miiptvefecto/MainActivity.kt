@@ -336,12 +336,14 @@ fun MiIptvApp() {
                     }
                     if (updatedProfiles.isNotEmpty() && profiles.map { it.address } != updatedProfiles.map { it.address }) {
                         val target = updatedProfiles.first()
-                        val parsed = withContext(Dispatchers.IO) { loadProfileChannels(target) }
-                        if (parsed.isNotEmpty()) {
+                        val content = withContext(Dispatchers.IO) { loadProfileContent(target) }
+                        if (content.first.isNotEmpty()) {
                             profiles = updatedProfiles
                             activeProfileId = target.id
                             playlistUrl = target.address
-                            channels = parsed
+                            channels = content.first
+                            movies = content.second
+                            moviesLoaded = true
                             if (selected == null) status = "Lista actualizada · ${channels.size} canales"
                         }
                     }
@@ -397,14 +399,17 @@ fun MiIptvApp() {
                         var replacement: Pair<PlaylistProfile, Channel>? = null
                         for (profile in ordered) {
                             try {
-                                val loaded = withContext(Dispatchers.IO) { loadProfileChannels(profile) }
-                                val match = loaded.firstOrNull { normalizeChannelName(it.name) == normalizeChannelName(failedChannel.name) }
+                                val loaded = withContext(Dispatchers.IO) { loadProfileContent(profile) }
+                                val match = loaded.first.firstOrNull { normalizeChannelName(it.name) == normalizeChannelName(failedChannel.name) }
                                 if (match != null) { replacement = profile to match; break }
                             } catch (_: Exception) { /* probar la siguiente fuente */ }
                         }
                         if (replacement != null) {
                             val (profile, channel) = replacement!!
-                            channels = withContext(Dispatchers.IO) { loadProfileChannels(profile) }
+                            val content = withContext(Dispatchers.IO) { loadProfileContent(profile) }
+                            channels = content.first
+                            movies = content.second
+                            moviesLoaded = true
                             activeProfileId = profile.id
                             selected = channel
                             status = "Respaldo activado: ${profile.name}"
@@ -600,7 +605,8 @@ fun MiIptvApp() {
                                     }
                                     val activeIndex = activeProfileId.substringAfterLast("_", "0").toIntOrNull() ?: 0
                                     val target = freshProfiles.getOrNull(activeIndex) ?: freshProfiles.first()
-                                    val freshChannels = withContext(Dispatchers.IO) { loadProfileChannels(target) }
+                                    val freshContent = withContext(Dispatchers.IO) { loadProfileContent(target) }
+                                    val freshChannels = freshContent.first
                                     require(freshChannels.isNotEmpty()) { "La lista está vacía o no respondió." }
                                     player.stop()
                                     selected = null
@@ -608,7 +614,9 @@ fun MiIptvApp() {
                                     activeProfileId = target.id
                                     playlistUrl = target.address
                                     channels = freshChannels
-                                    status = "Canales actualizados · ${freshChannels.size} disponibles"
+                                    movies = freshContent.second
+                                    moviesLoaded = true
+                                    status = "Lista actualizada · ${freshChannels.size} canales y ${movies.size} películas"
                                 } catch (e: Exception) {
                                     status = "No se pudieron actualizar los canales: ${e.message ?: "revisá internet"}"
                                 } finally { loading = false }
@@ -897,11 +905,14 @@ fun MiIptvApp() {
                                                         loading = true
                                                         status = "Cambiando a ${profile.name}…"
                                                         try {
-                                                            val loaded = withContext(Dispatchers.IO) { loadProfileChannels(profile) }
+                                                            val content = withContext(Dispatchers.IO) { loadProfileContent(profile) }
+                                                            val loaded = content.first
                                                             require(loaded.isNotEmpty()) { "La lista no contiene canales." }
                                                             player.stop()
                                                             selected = null
                                                             channels = loaded
+                                                            movies = content.second
+                                                            moviesLoaded = true
                                                             activeProfileId = profile.id
                                                             playlistUrl = profile.address
                                                             status = "Lista activa: ${profile.name} (${loaded.size} canales)"
@@ -1006,9 +1017,10 @@ fun MiIptvApp() {
                                 scope.launch {
                                     loading = true; status = "Cambiando a ${profile.name}…"
                                     try {
-                                        val loaded = withContext(Dispatchers.IO) { loadProfileChannels(profile) }
+                                        val content = withContext(Dispatchers.IO) { loadProfileContent(profile) }
+                                        val loaded = content.first
                                         require(loaded.isNotEmpty()) { "La lista no contiene canales." }
-                                        channels = loaded; activeProfileId = profile.id; selected = null
+                                        channels = loaded; movies = content.second; moviesLoaded = true; activeProfileId = profile.id; selected = null
                                         playlistUrl = profile.address; host = ""; username = ""; password = ""
                                         status = "Lista activa: ${profile.name} (${loaded.size} canales)"; section = Section.LIVE
                                     } catch (e: Exception) { status = "No se pudo activar ${profile.name}: ${e.message ?: "error"}" }
@@ -1132,9 +1144,11 @@ fun MiIptvApp() {
                                 var active: PlaylistProfile? = null
                                 for (profile in loaded) {
                                     try {
-                                        val candidate = withContext(Dispatchers.IO) { loadProfileChannels(profile) }
-                                        if (candidate.isNotEmpty()) {
-                                            loadedChannels = candidate
+                                        val candidate = withContext(Dispatchers.IO) { loadProfileContent(profile) }
+                                        if (candidate.first.isNotEmpty()) {
+                                            loadedChannels = candidate.first
+                                            movies = candidate.second
+                                            moviesLoaded = true
                                             active = profile
                                             break
                                         }
@@ -1470,16 +1484,23 @@ private fun downloadText(address: String): String {
 
 private fun normalizeChannelName(name: String): String = name.lowercase().replace(Regex("[^a-z0-9áéíóúüñ]"), "").trim()
 
-private fun loadProfileChannels(profile: PlaylistProfile): List<Channel> {
+private fun loadProfileContent(profile: PlaylistProfile): Pair<List<Channel>, List<CatalogItem>> {
     return if (profile.type == "XTREAM") {
         val base = profile.address.trim().trimEnd('/')
         require(base.startsWith("https://")) { "El servidor debe usar HTTPS." }
-        val api = "$base/player_api.php?username=${Uri.encode(profile.username)}&password=${Uri.encode(profile.password)}&action=get_live_streams"
-        parseXtream(downloadText(api), base, profile.username, profile.password)
+        val credentials = "username=${Uri.encode(profile.username)}&password=${Uri.encode(profile.password)}"
+        val liveApi = "$base/player_api.php?$credentials&action=get_live_streams"
+        val vodApi = "$base/player_api.php?$credentials&action=get_vod_streams"
+        val live = parseXtream(downloadText(liveApi), base, profile.username, profile.password)
+        val vod = parseCatalog(downloadText(vodApi))
+        live to vod
     } else {
-        downloadM3uChannels(profile.address)
+        parseM3uCatalog(downloadText(profile.address))
     }
 }
+
+private fun loadProfileChannels(profile: PlaylistProfile): List<Channel> =
+    loadProfileContent(profile).first
 
 // Lee la lista M3U línea por línea para evitar cargar archivos gigantes completos
 // en memoria, algo que puede cerrar la app en TV Box con poca RAM.
