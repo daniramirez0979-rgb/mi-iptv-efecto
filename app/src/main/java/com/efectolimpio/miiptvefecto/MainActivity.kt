@@ -298,14 +298,18 @@ fun MiIptvApp() {
     }
     LaunchedEffect(showAd) { if (showAd) { delay(adConfig.durationSeconds * 1000L); showAd = false } }
 
-    // Consulta silenciosa: el panel solo habilita el aviso cuando el administrador lo autoriza.
+    // Consulta al iniciar y vuelve a comprobar periódicamente mientras la app está abierta.
+    // El aviso solo aparece si el panel autoriza una versión superior a la instalada.
     LaunchedEffect(Unit) {
-        try {
-            val info = withContext(Dispatchers.IO) { fetchAuthorizedAppUpdate() }
-            if (info != null && info.first > BuildConfig.VERSION_CODE) {
-                updateDialog = Triple(info.second, info.third, info.fourth)
-            }
-        } catch (_: Exception) { /* sin aviso si no hay conexión */ }
+        while (true) {
+            try {
+                val info = withContext(Dispatchers.IO) { fetchAuthorizedAppUpdate() }
+                if (info != null && info.first > BuildConfig.VERSION_CODE && updateDialog == null) {
+                    updateDialog = Triple(info.second, info.third, info.fourth)
+                }
+            } catch (_: Exception) { /* reintenta en la próxima comprobación */ }
+            delay(5 * 60 * 1000L)
+        }
     }
 
     val httpFactory = remember {
@@ -536,10 +540,16 @@ fun MiIptvApp() {
         }
         Row(
             Modifier.fillMaxSize().background(Navy).onPreviewKeyEvent { event ->
-                if (isFullscreen && !playingMovie && event.type == KeyEventType.KeyUp) {
+                if (isFullscreen && !playingMovie && event.type == KeyEventType.KeyDown &&
+                    !showFullscreenChannels &&
+                    (event.key == Key(android.view.KeyEvent.KEYCODE_DPAD_UP) ||
+                     event.key == Key(android.view.KeyEvent.KEYCODE_DPAD_DOWN))) {
+                    showFullscreenChannels = true
+                    true
+                } else if (isFullscreen && !playingMovie && event.type == KeyEventType.KeyUp) {
                     val currentIndex = channels.indexOfFirst { it.url == selected?.url }
                     when (event.key) {
-                        // En Android TV, CH+ avanza al siguiente canal y CH- vuelve al anterior.
+                        // CH+ y CH- siguen cambiando de canal sin salir del reproductor.
                         Key(android.view.KeyEvent.KEYCODE_CHANNEL_UP) -> {
                             if (currentIndex >= 0 && currentIndex < channels.lastIndex) selected = channels[currentIndex + 1]
                             true
@@ -665,119 +675,70 @@ fun MiIptvApp() {
                             view.resizeMode = if (isFullscreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                             view.useController = true
                         }, modifier = Modifier.fillMaxSize())
-                        if (isFullscreen && !playingMovie) {
-                            val currentChannelIndex = channels.indexOfFirst { it.url == selected?.url }
-                            val previousEnabled = currentChannelIndex > 0
-                            val nextEnabled = currentChannelIndex >= 0 && currentChannelIndex < channels.lastIndex
-
-                            // Controles de TV compactos, alineados abajo y con jerarquía visual clara.
-                            Row(
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
-                                    .background(Color(0xF20A1725), RoundedCornerShape(24.dp))
-                                    .border(1.dp, Color(0xFF29445A), RoundedCornerShape(24.dp))
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        if (isFullscreen && !playingMovie && showFullscreenChannels) {
+                            // Guía lateral: se abre con las flechas arriba/abajo del control remoto.
+                            Column(
+                                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight()
+                                    .width(if (isTvLayout) 430.dp else 310.dp)
+                                    .background(Color(0xF50A1725))
+                                    .border(1.dp, Color(0xFF31516A))
+                                    .padding(if (isTvLayout) 18.dp else 12.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier.size(width = 92.dp, height = 54.dp)
-                                        .background(if (previousEnabled) Color(0xFF17364D) else Color(0xFF182532), RoundedCornerShape(15.dp))
-                                        .clickable(enabled = previousEnabled) { selected = channels[currentChannelIndex - 1] }
-                                        .focusable(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Icon(Icons.Default.SkipPrevious, contentDescription = null, tint = if (previousEnabled) White else Muted)
-                                        Text("ANT.", color = if (previousEnabled) White else Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("GUÍA DE CANALES", color = White, fontWeight = FontWeight.ExtraBold, fontSize = if (isTvLayout) 22.sp else 18.sp)
+                                        Text("↑ ↓ para recorrer · OK para cambiar", color = Muted, fontSize = 12.sp)
+                                    }
+                                    IconButton(onClick = { showFullscreenChannels = false }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Cerrar guía", tint = White)
                                     }
                                 }
-                                Column(
-                                    modifier = Modifier.widthIn(min = 180.dp).height(54.dp)
-                                        .background(Color(0xFF102A40), RoundedCornerShape(15.dp))
-                                        .clickable { showFullscreenChannels = !showFullscreenChannels }
-                                        .focusable().padding(horizontal = 16.dp),
-                                    verticalArrangement = Arrangement.Center,
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                Spacer(Modifier.height(10.dp))
+                                LazyColumn(
+                                    Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                        Icon(Icons.Default.LiveTv, contentDescription = null, tint = Cyan, modifier = Modifier.size(19.dp))
-                                        Text("LISTA DE CANALES", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-                                    }
-                                    Text(
-                                        selected?.name ?: "Elegir canal",
-                                        color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier.size(width = 92.dp, height = 54.dp)
-                                        .background(if (nextEnabled) Color(0xFF087FA8) else Color(0xFF182532), RoundedCornerShape(15.dp))
-                                        .clickable(enabled = nextEnabled) { selected = channels[currentChannelIndex + 1] }
-                                        .focusable(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text("SIG.", color = if (nextEnabled) White else Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                        Icon(Icons.Default.SkipNext, contentDescription = null, tint = if (nextEnabled) White else Muted)
-                                    }
-                                }
-                            }
-                            if (showFullscreenChannels) {
-                                Column(
-                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 22.dp)
-                                        .width(370.dp).fillMaxHeight(0.84f)
-                                        .background(Color(0xF50A1725), RoundedCornerShape(22.dp))
-                                        .border(1.dp, Color(0xFF31516A), RoundedCornerShape(22.dp))
-                                        .padding(16.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text("CANALES", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                                            Text("${channels.size} disponibles", color = Muted, fontSize = 13.sp)
-                                        }
-                                        IconButton(onClick = { showFullscreenChannels = false }) {
-                                            Icon(Icons.Default.Close, contentDescription = "Cerrar lista", tint = White)
-                                        }
-                                    }
-                                    Spacer(Modifier.height(10.dp))
-                                    LazyColumn(
-                                        Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        items(channels, key = { it.url }) { channel ->
-                                            val active = channel.url == selected?.url
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth()
-                                                    .background(if (active) Color(0xFF123F59) else Color(0xFF10283A), RoundedCornerShape(12.dp))
-                                                    .border(if (active) 1.dp else 0.dp, if (active) Cyan else Color.Transparent, RoundedCornerShape(12.dp))
-                                                    .clickable {
-                                                        selected = channel
-                                                        showFullscreenChannels = false
-                                                    }
-                                                    .focusable()
-                                                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    (channels.indexOf(channel) + 1).toString().padStart(2, '0'),
-                                                    color = if (active) Cyan else Muted,
-                                                    fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.width(30.dp)
-                                                )
+                                    items(channels, key = { it.url }) { channel ->
+                                        val active = channel.url == selected?.url
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth()
+                                                .background(if (active) Color(0xFF15516B) else Color(0xFF10283A), RoundedCornerShape(10.dp))
+                                                .border(if (active) 2.dp else 1.dp, if (active) Color(0xFFFFD54A) else Color(0xFF29445A), RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    selected = channel
+                                                    showFullscreenChannels = false
+                                                }
+                                                .focusable()
+                                                .padding(horizontal = 12.dp, vertical = if (isTvLayout) 13.dp else 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                (channels.indexOf(channel) + 1).toString().padStart(2, '0'),
+                                                color = if (active) Color(0xFFFFD54A) else Muted,
+                                                fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.width(32.dp)
+                                            )
+                                            Column(Modifier.weight(1f)) {
                                                 Text(
                                                     channel.name,
                                                     color = if (active) White else Color(0xFFD7E3EC),
-                                                    fontSize = 14.sp,
+                                                    fontSize = if (isTvLayout) 15.sp else 13.sp,
                                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.weight(1f)
+                                                    maxLines = 1
                                                 )
-                                                if (active) Icon(Icons.Default.GraphicEq, contentDescription = "En reproducción", tint = Cyan, modifier = Modifier.size(18.dp))
+                                                Text(
+                                                    if (active) "EN REPRODUCCIÓN" else channel.group,
+                                                    color = if (active) Cyan else Muted,
+                                                    fontSize = 10.sp,
+                                                    maxLines = 1
+                                                )
                                             }
+                                            if (active) Icon(Icons.Default.GraphicEq, contentDescription = "En reproducción", tint = Cyan, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
                             }
+                        }
                             IconButton(
                                 onClick = { isFullscreen = false },
                                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
