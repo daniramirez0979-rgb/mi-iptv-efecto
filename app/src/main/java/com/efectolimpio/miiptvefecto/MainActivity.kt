@@ -26,6 +26,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -699,11 +700,11 @@ fun MiIptvApp() {
                                         Text("TV EN VIVO", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                         Text("Elegí un canal", color = White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                                         Spacer(Modifier.height(12.dp))
-                                        LazyColumn(Modifier.weight(1f), state = rememberLazyListState().also { listState ->
-                                            LaunchedEffect(guideIndex) {
-                                                listState.animateScrollToItem(guideIndex.coerceIn(0, (channels.lastIndex).coerceAtLeast(0)))
-                                            }
-                                        }) {
+                                        val guideListState = rememberLazyListState()
+                                        LaunchedEffect(guideIndex) {
+                                            if (channels.isNotEmpty()) guideListState.animateScrollToItem(guideIndex.coerceIn(0, channels.lastIndex))
+                                        }
+                                        LazyColumn(Modifier.weight(1f), state = guideListState) {
                                             items(channels, key = { it.url }) { channel ->
                                                 val index = channels.indexOfFirst { it.url == channel.url }
                                                 val focused = index == guideIndex
