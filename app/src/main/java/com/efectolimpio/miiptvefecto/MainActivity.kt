@@ -35,6 +35,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -193,6 +200,8 @@ fun MiIptvApp() {
     var updatePromptedVersionCode by remember { mutableStateOf(0) }
     var updateInstalling by remember { mutableStateOf(false) }
     var showFullscreenChannels by remember { mutableStateOf(false) }
+    var fullscreenChannelGuideIndex by remember { mutableIntStateOf(0) }
+    val fullscreenPlayerFocusRequester = remember { FocusRequester() }
     var adConfig by remember { mutableStateOf(TvAdConfig()) }
     var adBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showAd by remember { mutableStateOf(false) }
@@ -635,57 +644,92 @@ fun MiIptvApp() {
                         }, modifier = Modifier.fillMaxSize())
                         if (isFullscreen && !playingMovie) {
                             val currentChannelIndex = channels.indexOfFirst { it.url == selected?.url }
-                            Row(
-                                modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
-                                    .background(Color(0xCC071827), RoundedCornerShape(14.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TextButton(
-                                    enabled = currentChannelIndex > 0,
-                                    onClick = { selected = channels[currentChannelIndex - 1] }
-                                ) { Text("CH −", color = White, fontWeight = FontWeight.Bold) }
-                                TextButton(onClick = { showFullscreenChannels = !showFullscreenChannels }) {
-                                    Icon(Icons.Default.LiveTv, contentDescription = null, tint = Cyan)
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("CANALES", color = White, fontWeight = FontWeight.Bold)
-                                }
-                                TextButton(
-                                    enabled = currentChannelIndex >= 0 && currentChannelIndex < channels.lastIndex,
-                                    onClick = { if (currentChannelIndex >= 0 && currentChannelIndex < channels.lastIndex) selected = channels[currentChannelIndex + 1] }
-                                ) { Text("CH +", color = White, fontWeight = FontWeight.Bold) }
-                            }
-                            if (showFullscreenChannels) {
-                                Column(
-                                    modifier = Modifier.align(Alignment.CenterEnd).padding(12.dp)
-                                        .width(300.dp).fillMaxHeight(0.88f)
-                                        .background(Color(0xEE071827), RoundedCornerShape(16.dp))
-                                        .padding(10.dp)
-                                ) {
-                                    Text("ELEGIR CANAL", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Spacer(Modifier.height(6.dp))
-                                    LazyColumn(Modifier.weight(1f)) {
-                                        items(channels, key = { it.url }) { channel ->
-                                            TextButton(
-                                                onClick = {
-                                                    selected = channel
-                                                    showFullscreenChannels = false
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(
-                                                    channel.name,
-                                                    color = if (channel.url == selected?.url) Cyan else White,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
+                            val guideIndex = fullscreenChannelGuideIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))
+                            Box(
+                                modifier = Modifier.fillMaxSize()
+                                    .focusRequester(fullscreenPlayerFocusRequester)
+                                    .onPreviewKeyEvent { event ->
+                                        if (event.type != KeyEventType.KeyDown || channels.isEmpty()) {
+                                            false
+                                        } else when (event.key) {
+                                            Key.DirectionUp -> {
+                                                if (!showFullscreenChannels) {
+                                                    fullscreenChannelGuideIndex = currentChannelIndex.coerceAtLeast(0)
+                                                    showFullscreenChannels = true
+                                                } else {
+                                                    fullscreenChannelGuideIndex = (guideIndex - 1).coerceAtLeast(0)
+                                                }
+                                                true
                                             }
+                                            Key.DirectionDown -> {
+                                                if (!showFullscreenChannels) {
+                                                    fullscreenChannelGuideIndex = currentChannelIndex.coerceAtLeast(0)
+                                                    showFullscreenChannels = true
+                                                } else {
+                                                    fullscreenChannelGuideIndex = (guideIndex + 1).coerceAtMost(channels.lastIndex)
+                                                }
+                                                true
+                                            }
+                                            Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
+                                                if (showFullscreenChannels) {
+                                                    selected = channels[guideIndex]
+                                                    showFullscreenChannels = false
+                                                }
+                                                true
+                                            }
+                                            Key.Back, Key.Escape -> {
+                                                if (showFullscreenChannels) {
+                                                    showFullscreenChannels = false
+                                                    true
+                                                } else false
+                                            }
+                                            else -> false
                                         }
                                     }
-                                    TextButton(onClick = { showFullscreenChannels = false }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("CERRAR")
+                                    .focusable()
+                            ) {
+                                if (showFullscreenChannels) {
+                                    Column(
+                                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight()
+                                            .width(340.dp)
+                                            .background(Color(0xE8071827))
+                                            .border(1.dp, Color(0x553BC9DD))
+                                            .padding(horizontal = 14.dp, vertical = 18.dp)
+                                    ) {
+                                        Text("TV EN VIVO", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text("Elegí un canal", color = White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                        Spacer(Modifier.height(12.dp))
+                                        LazyColumn(Modifier.weight(1f), state = rememberLazyListState().also { listState ->
+                                            LaunchedEffect(guideIndex) {
+                                                listState.animateScrollToItem(guideIndex.coerceIn(0, (channels.lastIndex).coerceAtLeast(0)))
+                                            }
+                                        }) {
+                                            items(channels, key = { it.url }) { channel ->
+                                                val index = channels.indexOfFirst { it.url == channel.url }
+                                                val focused = index == guideIndex
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                                                        .background(if (focused) Color(0xFFFFE600) else Color(0x33102A40), RoundedCornerShape(9.dp))
+                                                        .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFFFE600) else Color(0x334F7185), RoundedCornerShape(9.dp))
+                                                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text((index + 1).toString().padStart(2, '0'), color = if (focused) Navy else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    Spacer(Modifier.width(10.dp))
+                                                    Text(channel.name, color = if (focused) Navy else White, fontSize = 14.sp, fontWeight = if (focused) FontWeight.Black else FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                                                    if (channel.url == selected?.url) {
+                                                        Text("EN VIVO", color = if (focused) Navy else Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.height(8.dp))
+                                        Text("▲  ▼  MOVER     OK  VER CANAL", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
+                            }
+                            LaunchedEffect(isFullscreen, selected, playingMovie) {
+                                if (isFullscreen && !playingMovie) fullscreenPlayerFocusRequester.requestFocus()
                             }
                             IconButton(
                                 onClick = { isFullscreen = false },
@@ -695,8 +739,7 @@ fun MiIptvApp() {
                                 Icon(Icons.Default.FullscreenExit, contentDescription = "Salir de pantalla completa",
                                     tint = Color.White, modifier = Modifier.size(32.dp))
                             }
-                        }
-                    }
+                        }                    }
                     LaunchedEffect(selected) {
                         selected?.let { channel ->
                             val uri = Uri.parse(channel.url)
