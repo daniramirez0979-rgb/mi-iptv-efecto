@@ -968,19 +968,17 @@ fun MiIptvApp() {
                     }
                     if (!isFullscreen) {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            val argentinaPlayerChannels = argentineChannels
+                            val currentChannelIndex = channels.indexOfFirst { it.url == selected?.url }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { isFullscreen = false; player.stop(); selected = null; playingMovie = false }, modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) { Text("← CANALES", fontSize = 12.sp, maxLines = 1) }
                                 TextButton(onClick = {
-                                    val index = argentinaPlayerChannels.indexOfFirst { it.url == selected?.url }
-                                    if (index > 0) selected = argentinaPlayerChannels[index - 1]
-                                }, enabled = argentinaPlayerChannels.indexOfFirst { it.url == selected?.url } > 0, modifier = Modifier.weight(1f),
+                                    if (currentChannelIndex > 0) selected = channels[currentChannelIndex - 1]
+                                }, enabled = currentChannelIndex > 0, modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) { Text("ANTERIOR", fontSize = 12.sp, maxLines = 1) }
                                 TextButton(onClick = {
-                                    val index = argentinaPlayerChannels.indexOfFirst { it.url == selected?.url }
-                                    if (index >= 0 && index < argentinaPlayerChannels.lastIndex) selected = argentinaPlayerChannels[index + 1]
-                                }, enabled = argentinaPlayerChannels.indexOfFirst { it.url == selected?.url } in 0 until argentinaPlayerChannels.lastIndex, modifier = Modifier.weight(1f),
+                                    if (currentChannelIndex >= 0 && currentChannelIndex < channels.lastIndex) selected = channels[currentChannelIndex + 1]
+                                }, enabled = currentChannelIndex >= 0 && currentChannelIndex < channels.lastIndex, modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) { Text("SIGUIENTE", fontSize = 12.sp, maxLines = 1) }
                             }
                             if (playingMovie) {
