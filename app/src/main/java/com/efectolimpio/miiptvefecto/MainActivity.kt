@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MiIptvApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val isTvLayout = context.resources.configuration.smallestScreenWidthDp >= 600
     // Si Android no puede abrir las preferencias cifradas (por ejemplo, una
     // clave dañada tras una actualización/restauración), no dejar que la app se cierre.
     // El respaldo local se usa solo para ajustes no sensibles; nunca guarda contraseñas.
@@ -534,11 +535,11 @@ fun MiIptvApp() {
 
             // Navigation rail works well on wide Android TV screens and tablets.
             if (!isFullscreen) Column(
-                Modifier.width(96.dp).fillMaxHeight().background(Color(0xFF06131F)).padding(vertical = 12.dp),
+                Modifier.width(if (isTvLayout) 104.dp else 68.dp).fillMaxHeight().background(Color(0xFF06131F)).padding(vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Default.LiveTv, null, tint = Cyan, modifier = Modifier.size(34.dp))
+                Icon(Icons.Default.LiveTv, null, tint = Color(0xFFFFD54A), modifier = Modifier.size(if (isTvLayout) 38.dp else 30.dp))
                 Spacer(Modifier.height(8.dp))
                 Section.values().filter { it != Section.SETTINGS }.forEach { item ->
                     val active = section == item
@@ -565,7 +566,7 @@ fun MiIptvApp() {
                         Text(
                             item.label,
                             color = if (focused || active) Navy else Muted,
-                            fontSize = 12.sp,
+                            fontSize = if (isTvLayout) 12.sp else 9.sp,
                             fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 2,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -576,7 +577,7 @@ fun MiIptvApp() {
                 Text("2.6", color = Muted, fontSize = 10.sp)
             }
 
-            Column(Modifier.fillMaxSize().then(if (isFullscreen) Modifier else Modifier.padding(horizontal = 8.dp, vertical = 8.dp))) {
+            Column(Modifier.fillMaxSize().then(if (isFullscreen) Modifier else Modifier.padding(horizontal = if (isTvLayout) 22.dp else 10.dp, vertical = if (isTvLayout) 18.dp else 10.dp))) {
                 if (!isFullscreen) Row(verticalAlignment = Alignment.CenterVertically) {
                     Column {
                         Text("MI IPTV", color = White, fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
@@ -1116,64 +1117,91 @@ fun MiIptvApp() {
 }
 
 @Composable private fun HomeScreen(channelCount: Int, status: String, onLive: () -> Unit, onSettings: () -> Unit, onMovies: () -> Unit, onSeries: () -> Unit) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
-            Box(Modifier.fillMaxWidth().background(
-                androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF123C56), Color(0xFF071827))),
-                RoundedCornerShape(20.dp)).padding(20.dp)) {
-                Column {
-                    Text("BIENVENIDO", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Todo tu entretenimiento.", color = White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("En un solo lugar.", color = White, fontSize = 23.sp, fontWeight = FontWeight.Light)
-                    Spacer(Modifier.height(12.dp))
-                    Text(if (channelCount > 0) "$channelCount canales cargados" else "Conectá tu lista para comenzar", color = Muted, fontSize = 12.sp)
-                    Spacer(Modifier.height(14.dp))
-                    Button(onClick = if (channelCount > 0) onLive else onSettings) {
-                        Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(6.dp))
-                        Text(if (channelCount > 0) "Ver TV en vivo" else "Agregar mi lista")
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 600.dp
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (wide) 20.dp else 13.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+            item {
+                Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF17496A), Color(0xFF0C263B), Color(0xFF071827))), RoundedCornerShape(if (wide) 26.dp else 20.dp)).border(1.dp, Color(0xFF28617C), RoundedCornerShape(if (wide) 26.dp else 20.dp)).padding(if (wide) 30.dp else 20.dp)) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(if (wide) 54.dp else 42.dp).background(Color(0xFFFFD54A), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.LiveTv, null, tint = Navy, modifier = Modifier.size(if (wide) 32.dp else 25.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text("EFECTO TV", color = White, fontSize = if (wide) 18.sp else 15.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                                Text("TU ENTRETENIMIENTO", color = Color(0xFFFFD54A), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(if (wide) 24.dp else 17.dp))
+                        Text("Todo lo que querés ver.", color = White, fontSize = if (wide) 32.sp else 24.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("En un solo lugar.", color = Color(0xFFB9D5E5), fontSize = if (wide) 25.sp else 19.sp, fontWeight = FontWeight.Light)
+                        Spacer(Modifier.height(14.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.LiveTv, null, tint = Color(0xFFFFD54A), modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text(if (channelCount > 0) "$channelCount canales disponibles" else "Tu entretenimiento empieza acá", color = Color(0xFFD2E4EF), fontSize = if (wide) 14.sp else 11.sp)
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Button(onClick = if (channelCount > 0) onLive else onSettings, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD54A), contentColor = Navy), shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (wide) 13.dp else 10.dp)) {
+                            Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp))
+                            Text(if (channelCount > 0) "VER TV EN VIVO" else "CONFIGURAR MI ACCESO", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                        }
                     }
                 }
             }
-        }
-        item { Text("EXPLORAR", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 2.sp) }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                HomeTile("TV EN VIVO", "Canales y categorías", Icons.Default.LiveTv, Modifier.weight(1f), onLive)
-                HomeTile("PELÍCULAS", "Tu catálogo VOD", Icons.Default.Movie, Modifier.weight(1f), onMovies)
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(4.dp).height(20.dp).background(Color(0xFFFFD54A), RoundedCornerShape(3.dp)))
+                    Spacer(Modifier.width(9.dp))
+                    Text("EXPLORÁ EFECTO TV", color = White, fontWeight = FontWeight.ExtraBold, fontSize = if (wide) 16.sp else 13.sp, letterSpacing = 1.sp)
+                }
             }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                HomeTile("SERIES", "Tu catálogo de series", Icons.Default.VideoLibrary, Modifier.weight(1f), onSeries)
-                HomeTile("MI CUENTA", "Acceso administrado", Icons.Default.AccountCircle, Modifier.weight(1f), onSettings)
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 9.dp)) {
+                    HomeTile("TV EN VIVO", "Canales en directo", Icons.Default.LiveTv, Modifier.weight(1f), onLive, wide)
+                    HomeTile("PELÍCULAS", "Grandes historias", Icons.Default.Movie, Modifier.weight(1f), onMovies, wide)
+                }
             }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 9.dp)) {
+                    HomeTile("SERIES", "Tus series favoritas", Icons.Default.VideoLibrary, Modifier.weight(1f), onSeries, wide)
+                    HomeTile("MI CUENTA", "Tu acceso y ajustes", Icons.Default.AccountCircle, Modifier.weight(1f), onSettings, wide)
+                }
+            }
+            item { Text(status, color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp)) }
         }
-        item { Text(status, color = Muted, fontSize = 11.sp) }
     }
 }
 
-@Composable private fun HomeTile(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Card(modifier.clickable(onClick = onClick).focusable(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(15.dp)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-            Icon(icon, null, tint = Cyan, modifier = Modifier.size(27.dp))
-            Spacer(Modifier.height(12.dp))
-            Text(title, color = White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text(subtitle, color = Muted, fontSize = 10.sp)
+@Composable private fun HomeTile(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit, wide: Boolean = false) {
+    var focused by remember { mutableStateOf(false) }
+    Card(modifier.onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick).focusable().border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFFFD54A) else Color(0xFF21445B), RoundedCornerShape(17.dp)), colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFF1B4058) else Color(0xFF102A40)), shape = RoundedCornerShape(17.dp)) {
+        Column(Modifier.fillMaxWidth().padding(if (wide) 20.dp else 13.dp)) {
+            Box(Modifier.size(if (wide) 48.dp else 36.dp).background(Color(0xFF1C526D), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = Color(0xFFFFD54A), modifier = Modifier.size(if (wide) 28.dp else 22.dp))
+            }
+            Spacer(Modifier.height(if (wide) 15.dp else 10.dp))
+            Text(title, color = White, fontWeight = FontWeight.Black, fontSize = if (wide) 15.sp else 11.sp)
+            Text(subtitle, color = Muted, fontSize = if (wide) 12.sp else 9.sp, maxLines = 1)
         }
     }
 }
 
 @Composable private fun SectionHeader(title: String, subtitle: String) {
-    Column {
-        Text(title, color = White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-        Text(subtitle, color = Muted, fontSize = 11.sp)
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(4.dp).height(38.dp).background(Color(0xFFFFD54A), RoundedCornerShape(3.dp)))
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(title, color = White, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+            Text(subtitle, color = Muted, fontSize = 11.sp)
+        }
     }
 }
 
 @Composable private fun EmptyState(title: String, subtitle: String) {
-    Column(Modifier.fillMaxWidth().padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Default.LiveTv, null, tint = Cyan, modifier = Modifier.size(42.dp))
+    Column(Modifier.fillMaxWidth().padding(30.dp).background(Panel, RoundedCornerShape(18.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Default.LiveTv, null, tint = Color(0xFFFFD54A), modifier = Modifier.size(42.dp))
         Spacer(Modifier.height(10.dp))
         Text(title, color = White, fontWeight = FontWeight.Bold)
         Text(subtitle, color = Muted, fontSize = 11.sp)
@@ -1189,36 +1217,35 @@ fun MiIptvApp() {
 }
 
 @Composable private fun ChannelRow(channel: Channel, favorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).focusable(),
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.PlayCircle, null, tint = Cyan, modifier = Modifier.size(32.dp))
-            Spacer(Modifier.width(10.dp))
+    var focused by remember { mutableStateOf(false) }
+    Card(modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick).focusable().border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFFFD54A) else Color(0xFF1D4057), RoundedCornerShape(13.dp)), colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFF1B4058) else Panel), shape = RoundedCornerShape(13.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).background(Color(0xFF1B4B65), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.PlayCircle, null, tint = Color(0xFFFFD54A), modifier = Modifier.size(27.dp))
+            }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(channel.name, color = White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
-                Text(channel.group, color = Muted, fontSize = 12.sp, maxLines = 1)
+                Text(channel.name, color = White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                Text(channel.group, color = Muted, fontSize = 10.sp, maxLines = 1)
             }
-            IconButton(onClick = onFavorite) {
-                Icon(if (favorite) Icons.Default.Star else Icons.Default.StarBorder, null, tint = if (favorite) Cyan else Muted)
-            }
+            IconButton(onClick = onFavorite) { Icon(if (favorite) Icons.Default.Star else Icons.Default.StarBorder, null, tint = if (favorite) Color(0xFFFFD54A) else Muted) }
         }
     }
 }
 
 @Composable private fun CatalogRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).focusable(),
-        colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(12.dp)) {
-        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.PlayCircle, null, tint = Cyan, modifier = Modifier.size(27.dp))
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text(subtitle, color = Muted, fontSize = 10.sp)
+    var focused by remember { mutableStateOf(false) }
+    Card(modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick).focusable().border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFFFD54A) else Color(0xFF1D4057), RoundedCornerShape(13.dp)), colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFF1B4058) else Panel), shape = RoundedCornerShape(13.dp)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).background(Color(0xFF1B4B65), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.PlayCircle, null, tint = Color(0xFFFFD54A), modifier = Modifier.size(25.dp))
             }
-            Text("ABRIR", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 2)
+                Text(subtitle, color = Muted, fontSize = 10.sp, maxLines = 1)
+            }
+            Text("VER", color = Color(0xFFFFD54A), fontWeight = FontWeight.Black, fontSize = 10.sp)
         }
     }
 }
