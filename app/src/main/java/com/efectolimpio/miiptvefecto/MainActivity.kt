@@ -487,6 +487,7 @@ fun MiIptvApp() {
                                     updateInstalling = true
                                     try {
                                         val apk = withContext(Dispatchers.IO) { downloadUpdateApk(pending.third, context) }
+                                        verifyUpdateApkIdentity(apk, context)
                                         val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
                                         val installIntent = Intent(Intent.ACTION_VIEW).apply {
                                             setDataAndType(apkUri, "application/vnd.android.package-archive")
@@ -1671,4 +1672,27 @@ private fun downloadUpdateApk(url: String, context: android.content.Context): Fi
     }
 }
 
+private fun verifyUpdateApkIdentity(apk: File, context: android.content.Context) {
+    val packageManager = context.packageManager
+    val flags = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES else android.content.pm.PackageManager.GET_SIGNATURES
+    @Suppress("DEPRECATION")
+    val installed = packageManager.getPackageInfo(context.packageName, flags)
+    val candidate = packageManager.getPackageArchiveInfo(apk.absolutePath, flags) ?: error("El archivo descargado no es una APK válida.")
+    require(candidate.packageName == context.packageName) { "La actualización pertenece a otra aplicación. No se instaló nada." }
+    val installedSigners: Set<String>
+    val candidateSigners: Set<String>
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+        installedSigners = installed.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+        candidateSigners = candidate.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+    } else {
+        @Suppress("DEPRECATION")
+        installedSigners = installed.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
+        @Suppress("DEPRECATION")
+        candidateSigners = candidate.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
+    }
+    require(installedSigners.isNotEmpty() && installedSigners == candidateSigners) { "La firma digital no coincide con la aplicación instalada. No se instaló nada." }
+    val installedVersion = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) installed.longVersionCode else installed.versionCode.toLong()
+    val candidateVersion = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) candidate.longVersionCode else candidate.versionCode.toLong()
+    require(candidateVersion > installedVersion) { "La actualización no es más nueva que la versión instalada." }
+}
 private data class QuadUpdate(val first: Int, val second: String, val third: String, val fourth: String)
