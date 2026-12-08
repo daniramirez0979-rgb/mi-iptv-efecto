@@ -108,11 +108,11 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           s = Path("app/build.gradle.kts").read_text()
-          if 'versionCode = 553' not in s:
-              raise SystemExit("El versionCode debe ser 552 para esta publicación.")
+          if 'versionCode = 554' not in s:
+              raise SystemExit("El versionCode debe ser 554 para esta publicación.")
           if 'versionName = "2.8"' not in s:
               raise SystemExit("La versión visible de la app no es 2.8; se cancela la publicación.")
-          print("Versión visible de APK: 2.8; versionCode: 553")
+          print("Versión visible de APK: 2.8; versionCode: 554")
           PY
 
       - name: Configurar firma permanente en Gradle
@@ -197,6 +197,6 @@ jobs:
           files: Efecto-TV-2.8.apk
           overwrite_files: true
           body: |
-            version_code=553
+            version_code=554
             Actualización de Efecto TV para celular y Android TV.
           make_latest: true
