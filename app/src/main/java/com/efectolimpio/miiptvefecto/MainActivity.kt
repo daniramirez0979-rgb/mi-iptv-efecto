@@ -617,8 +617,8 @@ fun MiIptvApp() {
                             view.resizeMode = if (isFullscreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                             view.useController = true
                         }, modifier = Modifier.fillMaxSize())
-                        if (isFullscreen) {
-                            val currentChannelIndex = argentineChannels.indexOfFirst { it.url == selected?.url }
+                        if (isFullscreen && !playingMovie) {
+                            val currentChannelIndex = channels.indexOfFirst { it.url == selected?.url }
                             Row(
                                 modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
                                     .background(Color(0xCC071827), RoundedCornerShape(14.dp))
@@ -627,7 +627,7 @@ fun MiIptvApp() {
                             ) {
                                 TextButton(
                                     enabled = currentChannelIndex > 0,
-                                    onClick = { selected = argentineChannels[currentChannelIndex - 1] }
+                                    onClick = { selected = channels[currentChannelIndex - 1] }
                                 ) { Text("CH −", color = White, fontWeight = FontWeight.Bold) }
                                 TextButton(onClick = { showFullscreenChannels = !showFullscreenChannels }) {
                                     Icon(Icons.Default.LiveTv, contentDescription = null, tint = Cyan)
@@ -635,8 +635,8 @@ fun MiIptvApp() {
                                     Text("CANALES", color = White, fontWeight = FontWeight.Bold)
                                 }
                                 TextButton(
-                                    enabled = currentChannelIndex >= 0 && currentChannelIndex < argentineChannels.lastIndex,
-                                    onClick = { if (currentChannelIndex >= 0 && currentChannelIndex < argentineChannels.lastIndex) selected = argentineChannels[currentChannelIndex + 1] }
+                                    enabled = currentChannelIndex >= 0 && currentChannelIndex < channels.lastIndex,
+                                    onClick = { if (currentChannelIndex >= 0 && currentChannelIndex < channels.lastIndex) selected = channels[currentChannelIndex + 1] }
                                 ) { Text("CH +", color = White, fontWeight = FontWeight.Bold) }
                             }
                             if (showFullscreenChannels) {
@@ -649,7 +649,7 @@ fun MiIptvApp() {
                                     Text("ELEGIR CANAL", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                     Spacer(Modifier.height(6.dp))
                                     LazyColumn(Modifier.weight(1f)) {
-                                        items(argentineChannels, key = { it.url }) { channel ->
+                                        items(channels, key = { it.url }) { channel ->
                                             TextButton(
                                                 onClick = {
                                                     selected = channel
