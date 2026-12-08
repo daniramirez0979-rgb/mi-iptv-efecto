@@ -316,7 +316,7 @@ fun MiIptvApp() {
                     updateDialog = Triple(info.second, info.third, info.fourth)
                 }
             } catch (_: Exception) { /* reintenta en la próxima consulta */ }
-            delay(5 * 60 * 1000L)
+            delay(60 * 1000L)
         }
     }
 
@@ -1897,8 +1897,34 @@ private fun fetchTvAdConfig(): TvAdConfig {
 }
 
 private fun fetchAuthorizedAppUpdate(): QuadUpdate? {
-    // Consulta la última versión pública de GitHub Releases, sin depender de una
-    // tabla de Supabase que requiera activación manual.
+    // Fuente primaria pequeña y directa: evita depender del endpoint /releases/latest,
+    // que puede fallar por límites o caché de la API de GitHub en algunos TV Box.
+    val metadataUrl = "https://raw.githubusercontent.com/daniramirez0979-rgb/mi-iptv-efecto/main/update.json?v=555"
+    try {
+        val metadataConnection = (URL(metadataUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8000
+            readTimeout = 8000
+            setRequestProperty("Cache-Control", "no-cache")
+            setRequestProperty("Pragma", "no-cache")
+            setRequestProperty("User-Agent", "Efecto-TV-Android")
+        }
+        try {
+            if (metadataConnection.responseCode in 200..299) {
+                val json = org.json.JSONObject(metadataConnection.inputStream.bufferedReader().use { it.readText() })
+                val code = json.optInt("version_code", 0)
+                val name = json.optString("version_name", "Efecto TV")
+                val message = json.optString("message", "Hay una nueva actualización de Efecto TV.")
+                val apk = json.optString("apk_url", "")
+                if (code > 0 && apk.startsWith("https://")) return QuadUpdate(code, name, message, apk)
+            }
+        } finally {
+            metadataConnection.disconnect()
+        }
+    } catch (_: Exception) {
+        // Si el archivo directo no responde, se intenta el endpoint de Releases.
+    }
+
     val connection = (URL("https://api.github.com/repos/daniramirez0979-rgb/mi-iptv-efecto/releases/latest")
         .openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
