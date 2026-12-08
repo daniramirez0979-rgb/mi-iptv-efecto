@@ -108,7 +108,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           s = Path("app/build.gradle.kts").read_text()
-          if 'versionCode = 555' not in s:
+          if 'versionCode = 556' not in s:
               raise SystemExit("El versionCode debe ser 555 para esta publicación.")
           if 'versionName = "2.8"' not in s:
               raise SystemExit("La versión visible de la app no es 2.8; se cancela la publicación.")
@@ -197,6 +197,6 @@ jobs:
           files: Efecto-TV-2.8.apk
           overwrite_files: true
           body: |
-            version_code=555
+            version_code=556
             Actualización de Efecto TV para celular y Android TV.
           make_latest: true
