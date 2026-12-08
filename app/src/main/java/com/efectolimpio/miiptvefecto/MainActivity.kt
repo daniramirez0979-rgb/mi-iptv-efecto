@@ -225,15 +225,7 @@ fun MiIptvApp() {
     var rememberCustomerLogin by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var updateInstalling by remember { mutableStateOf(false) }
-    var showFullscreenChannels by remember { mutableStateOf(false) }
     var previewChannel by remember { mutableStateOf<Channel?>(null) }
-    val fullscreenGuideFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(showFullscreenChannels) {
-        if (showFullscreenChannels) {
-            delay(120)
-            try { fullscreenGuideFocusRequester.requestFocus() } catch (_: Exception) { }
-        }
-    }
     var adConfig by remember { mutableStateOf(TvAdConfig()) }
     var adBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showAd by remember { mutableStateOf(false) }
@@ -336,13 +328,13 @@ fun MiIptvApp() {
     val httpFactory = remember {
         DefaultHttpDataSource.Factory()
             .setUserAgent("VLC/3.0.20 LibVLC/3.0.20")
-            .setConnectTimeoutMs(10000)
-            .setReadTimeoutMs(15000)
+            .setConnectTimeoutMs(15000)
+            .setReadTimeoutMs(30000)
             .setAllowCrossProtocolRedirects(true)
     }
     val player = remember {
         val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15000, 60000, 2500, 6000)
+            .setBufferDurationsMs(20000, 90000, 3000, 10000)
             .build()
         ExoPlayer.Builder(context)
             .setLoadControl(loadControl)
@@ -353,7 +345,6 @@ fun MiIptvApp() {
     }
     // La Activity declara configChanges para conservar sesión y reproductor al girar.
     LaunchedEffect(isFullscreen) {
-        if (!isFullscreen) showFullscreenChannels = false
         val activity = context as? android.app.Activity
         activity?.requestedOrientation = if (isFullscreen) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         activity?.window?.decorView?.systemUiVisibility = if (isFullscreen) (
@@ -803,7 +794,6 @@ fun MiIptvApp() {
                                 Column(
                                     modifier = Modifier.widthIn(min = 180.dp).height(54.dp)
                                         .background(Color(0xFF102A40), RoundedCornerShape(15.dp))
-                                        .clickable { showFullscreenChannels = !showFullscreenChannels }
                                         .focusable().padding(horizontal = 16.dp),
                                     verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.CenterHorizontally
