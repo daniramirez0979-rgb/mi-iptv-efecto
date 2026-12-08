@@ -487,6 +487,7 @@ fun MiIptvApp() {
                                     updateInstalling = true
                                     try {
                                         val apk = withContext(Dispatchers.IO) { downloadUpdateApk(pending.third, context) }
+                                        withContext(Dispatchers.IO) { validateUpdateApk(apk, context) }
                                         val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
                                         val installIntent = Intent(Intent.ACTION_VIEW).apply {
                                             setDataAndType(apkUri, "application/vnd.android.package-archive")
@@ -1682,6 +1683,43 @@ private fun downloadUpdateApk(url: String, context: android.content.Context): Fi
     } finally {
         connection.disconnect()
         if (partial.exists()) partial.delete()
+    }
+}
+
+private fun validateUpdateApk(apk: File, context: android.content.Context) {
+    val pm = context.packageManager
+    val flags = if (android.os.Build.VERSION.SDK_INT >= 28)
+        android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+    else android.content.pm.PackageManager.GET_SIGNATURES
+    val archive = pm.getPackageArchiveInfo(apk.absolutePath, flags)
+        ?: error("El archivo descargado no es una APK válida.")
+    require(archive.packageName == context.packageName) {
+        "La APK pertenece a otra aplicación. No se instalará."
+    }
+    val installed = pm.getPackageInfo(context.packageName, flags)
+    val downloadedVersion = if (android.os.Build.VERSION.SDK_INT >= 28)
+        archive.longVersionCode else archive.versionCode.toLong()
+    val installedVersion = if (android.os.Build.VERSION.SDK_INT >= 28)
+        installed.longVersionCode else installed.versionCode.toLong()
+    require(downloadedVersion > installedVersion) {
+        "La actualización no es más nueva que la instalada. No se modificó la aplicación."
+    }
+    fun signerDigests(info: android.content.pm.PackageInfo): Set<String> {
+        val signatures = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val signing = info.signingInfo ?: error("No se pudo comprobar la firma digital.")
+            signing.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures ?: emptyArray()
+        }
+        require(signatures.isNotEmpty()) { "La APK no tiene una firma digital válida." }
+        return signatures.map { signature ->
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+            digest.joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
+    require(signerDigests(archive) == signerDigests(installed)) {
+        "La firma digital no coincide con la aplicación instalada. No se instalará para evitar el error de paquete."
     }
 }
 
