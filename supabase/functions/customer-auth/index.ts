@@ -17,6 +17,8 @@ Deno.serve(async req=>{
   const customer=Array.isArray(data)?data[0]:data;
   if(!customer?.valid)return json({error:customer?.reason??"Usuario o contraseña incorrectos"},401);
 
+  const playlists=[customer.playlist_url].filter(v=>typeof v==="string"&&/^https?:\/\//i.test(v));
+  if(!playlists.length)return json({error:"El servicio todavía no tiene listas configuradas. Contactá al administrador."},503);
   const {data:account,error:accountError}=await db.from("tv_customers")
    .select("id,device_id,device_label,device_blocked_id").eq("username",username).maybeSingle();
   if(accountError)throw accountError;
@@ -40,8 +42,6 @@ Deno.serve(async req=>{
    if(labelError)throw labelError;
   }
 
-  const playlists=[customer.playlist_url].filter(v=>typeof v==="string"&&/^https?:\/\//i.test(v));
-  if(!playlists.length)return json({error:"El servicio todavía no tiene listas configuradas. Contactá al administrador."},503);
   return json({ok:true,username,expires_at:customer.expires_at,playlists,checked_at:new Date().toISOString()});
  }catch(error){console.error("customer-auth error",error);return json({error:"No se pudo completar la validación del dispositivo"},503)}
 });
