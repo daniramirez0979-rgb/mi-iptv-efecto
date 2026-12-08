@@ -89,7 +89,9 @@ Deno.serve(async req=>{
   }
   if(a==="release_device"){
    const id=String(b.id||"");if(!id)return json({error:"Usuario inválido."},400);
-   const {error}=await db.from("tv_customers").update({device_id:null,device_label:null,device_registered_at:null}).eq("id",id);
+   const {data:customer,error:readError}=await db.from("tv_customers").select("device_id").eq("id",id).maybeSingle();
+   if(readError)throw readError;if(!customer)return json({error:"No se encontró el usuario."},404);
+   const {error}=await db.from("tv_customers").update({device_blocked_id:customer.device_id,device_id:null,device_label:null,device_registered_at:null}).eq("id",id);
    if(error)throw error;return json({ok:true});
   }
   if(a==="status"){const {error}=await db.from("tv_customers").update({active:!!b.active}).eq("id",b.id);if(error)throw error;return json({ok:true})}
