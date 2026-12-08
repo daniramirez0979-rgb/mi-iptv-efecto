@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.Key
@@ -212,6 +214,13 @@ fun MiIptvApp() {
     var updateDialog by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var updateInstalling by remember { mutableStateOf(false) }
     var showFullscreenChannels by remember { mutableStateOf(false) }
+    val fullscreenGuideFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(showFullscreenChannels) {
+        if (showFullscreenChannels) {
+            delay(120)
+            try { fullscreenGuideFocusRequester.requestFocus() } catch (_: Exception) { }
+        }
+    }
     var adConfig by remember { mutableStateOf(TvAdConfig()) }
     var adBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showAd by remember { mutableStateOf(false) }
@@ -708,6 +717,7 @@ fun MiIptvApp() {
                                                     selected = channel
                                                     showFullscreenChannels = false
                                                 }
+                                                .then(if (channels.firstOrNull()?.url == channel.url) Modifier.focusRequester(fullscreenGuideFocusRequester) else Modifier)
                                                 .focusable()
                                                 .padding(horizontal = 12.dp, vertical = if (isTvLayout) 13.dp else 10.dp),
                                             verticalAlignment = Alignment.CenterVertically
