@@ -35,6 +35,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -507,7 +511,24 @@ fun MiIptvApp() {
                 dismissButton = { TextButton(onClick = { updateDialog = null }) { Text("Ahora no") } }
             )
         }
-        Row(Modifier.fillMaxSize().background(Navy)) {
+        Row(
+            Modifier.fillMaxSize().background(Navy).onPreviewKeyEvent { event ->
+                if (isFullscreen && !playingMovie && event.type == KeyEventType.KeyUp) {
+                    val currentIndex = channels.indexOfFirst { it.url == selected?.url }
+                    when (event.nativeKeyEvent.keyCode) {
+                        android.view.KeyEvent.KEYCODE_CHANNEL_UP -> {
+                            if (currentIndex > 0) selected = channels[currentIndex - 1]
+                            true
+                        }
+                        android.view.KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                            if (currentIndex >= 0 && currentIndex < channels.lastIndex) selected = channels[currentIndex + 1]
+                            true
+                        }
+                        else -> false
+                    }
+                } else false
+            }
+        ) {
             if (authenticated) {
 
             // Navigation rail works well on wide Android TV screens and tablets.
@@ -526,7 +547,7 @@ fun MiIptvApp() {
                             .onFocusChanged { focused = it.isFocused }
                             .border(
                                 width = if (focused) 4.dp else if (active) 2.dp else 0.dp,
-                                color = if (focused) Color(0xFFFFE600) else if (active) Cyan else Color.Transparent,
+                                color = if (focused) Color(0xFFFFE600) else if (active) White else Color.Transparent,
                                 shape = RoundedCornerShape(13.dp)
                             )
                             .background(
@@ -543,15 +564,15 @@ fun MiIptvApp() {
                         Text(
                             item.label,
                             color = if (focused) Navy else if (active) White else Muted,
-                            fontSize = 11.sp,
-                            fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 12.sp,
+                            fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 2,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                Text("2.3", color = Muted, fontSize = 10.sp)
+                Text("2.6", color = Muted, fontSize = 10.sp)
             }
 
             Column(Modifier.fillMaxSize().then(if (isFullscreen) Modifier else Modifier.padding(horizontal = 8.dp, vertical = 8.dp))) {
