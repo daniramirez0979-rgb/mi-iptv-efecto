@@ -560,20 +560,17 @@ fun MiIptvApp() {
         }
         Row(
             Modifier.fillMaxSize().background(Navy).onPreviewKeyEvent { event ->
-                if (isFullscreen && !playingMovie && event.type == KeyEventType.KeyDown &&
-                    !showFullscreenChannels &&
-                    (event.key == Key(android.view.KeyEvent.KEYCODE_DPAD_UP) ||
-                     event.key == Key(android.view.KeyEvent.KEYCODE_DPAD_DOWN))) {
-                    showFullscreenChannels = true
-                    true
-                } else if (isFullscreen && !playingMovie && event.type == KeyEventType.KeyUp) {
+                if (isFullscreen && !playingMovie && event.type == KeyEventType.KeyDown) {
                     val currentIndex = channels.indexOfFirst { it.url == selected?.url }
                     when (event.key) {
-                        // En Android TV, CH+ avanza al siguiente canal y CH- vuelve al anterior.
+                        // Flecha arriba / CH+ = canal siguiente.
+                        Key(android.view.KeyEvent.KEYCODE_DPAD_UP),
                         Key(android.view.KeyEvent.KEYCODE_CHANNEL_UP) -> {
                             if (currentIndex >= 0 && currentIndex < channels.lastIndex) selected = channels[currentIndex + 1]
                             true
                         }
+                        // Flecha abajo / CH- = canal anterior.
+                        Key(android.view.KeyEvent.KEYCODE_DPAD_DOWN),
                         Key(android.view.KeyEvent.KEYCODE_CHANNEL_DOWN) -> {
                             if (currentIndex > 0) selected = channels[currentIndex - 1]
                             true
@@ -834,71 +831,6 @@ fun MiIptvApp() {
                                     }
                                 }
                             }
-                        if (isFullscreen && !playingMovie && showFullscreenChannels) {
-                            // Guía lateral: se abre con las flechas arriba/abajo del control remoto.
-                            Column(
-                                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight()
-                                    .width(if (isTvLayout) 430.dp else 310.dp)
-                                    .background(Color(0xF50A1725))
-                                    .border(1.dp, Color(0xFF31516A))
-                                    .padding(if (isTvLayout) 18.dp else 12.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("EFECTO TV", color = White, fontWeight = FontWeight.ExtraBold, fontSize = if (isTvLayout) 22.sp else 18.sp)
-                                        Text("↑ ↓ para recorrer · OK para cambiar", color = Muted, fontSize = 12.sp)
-                                    }
-                                    IconButton(onClick = { showFullscreenChannels = false }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Cerrar guía", tint = White)
-                                    }
-                                }
-                                Spacer(Modifier.height(10.dp))
-                                LazyColumn(
-                                    Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    items(channels, key = { it.url }) { channel ->
-                                        val active = channel.url == selected?.url
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth()
-                                                .background(if (active) Color(0xFF15516B) else Color(0xFF10283A), RoundedCornerShape(10.dp))
-                                                .border(if (active) 2.dp else 1.dp, if (active) Color(0xFFFFD54A) else Color(0xFF29445A), RoundedCornerShape(10.dp))
-                                                .clickable {
-                                                    selected = channel
-                                                    showFullscreenChannels = false
-                                                }
-                                                .then(if (channels.firstOrNull()?.url == channel.url) Modifier.focusRequester(fullscreenGuideFocusRequester) else Modifier)
-                                                .focusable()
-                                                .padding(horizontal = 12.dp, vertical = if (isTvLayout) 13.dp else 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                (channels.indexOf(channel) + 1).toString().padStart(2, '0'),
-                                                color = if (active) Color(0xFFFFD54A) else Muted,
-                                                fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.width(32.dp)
-                                            )
-                                            Column(Modifier.weight(1f)) {
-                                                Text(
-                                                    channel.name,
-                                                    color = if (active) White else Color(0xFFD7E3EC),
-                                                    fontSize = if (isTvLayout) 15.sp else 13.sp,
-                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                                    maxLines = 1
-                                                )
-                                                Text(
-                                                    if (active) "EN REPRODUCCIÓN" else channel.group,
-                                                    color = if (active) Cyan else Muted,
-                                                    fontSize = 10.sp,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            if (active) Icon(Icons.Default.GraphicEq, contentDescription = "En reproducción", tint = Cyan, modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                }
-                            }
-                        }
                             IconButton(
                                 onClick = { isFullscreen = false },
                                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
