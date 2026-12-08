@@ -525,12 +525,12 @@ fun MiIptvApp() {
                         Modifier.fillMaxWidth().padding(horizontal = 6.dp)
                             .onFocusChanged { focused = it.isFocused }
                             .border(
-                                width = if (focused) 3.dp else if (active) 2.dp else 0.dp,
-                                color = if (focused) White else if (active) Cyan else Color.Transparent,
+                                width = if (focused) 4.dp else if (active) 2.dp else 0.dp,
+                                color = if (focused) Color(0xFFFFE600) else if (active) Cyan else Color.Transparent,
                                 shape = RoundedCornerShape(13.dp)
                             )
                             .background(
-                                color = if (focused) Color(0xFF1C607A) else if (active) Color(0xFF123F59) else Color.Transparent,
+                                color = if (focused) Color(0xFFFFE600) else if (active) Color(0xFF123F59) else Color.Transparent,
                                 shape = RoundedCornerShape(13.dp)
                             )
                             .clickable { section = item; selected = null; playingMovie = false }
@@ -538,11 +538,11 @@ fun MiIptvApp() {
                             .padding(vertical = 13.dp, horizontal = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(sectionIcon(item), null, tint = if (active || focused) Cyan else Muted, modifier = Modifier.size(if (active || focused) 29.dp else 27.dp))
+                        Icon(sectionIcon(item), null, tint = if (focused) Navy else if (active) Cyan else Muted, modifier = Modifier.size(if (active || focused) 29.dp else 27.dp))
                         Spacer(Modifier.height(5.dp))
                         Text(
                             item.label,
-                            color = if (active || focused) White else Muted,
+                            color = if (focused) Navy else if (active) White else Muted,
                             fontSize = 11.sp,
                             fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 2,
