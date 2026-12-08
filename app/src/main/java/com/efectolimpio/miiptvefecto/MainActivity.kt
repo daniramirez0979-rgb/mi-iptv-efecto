@@ -1034,7 +1034,7 @@ fun MiIptvApp() {
                                     loading = true; status = "Descargando lista…"
                                     try {
                                         val body = withContext(Dispatchers.IO) { downloadText(playlistUrl.trim()) }
-                                        val content = parseM3uCatalog(body)
+                                        val content = withContext(Dispatchers.IO) { loadM3uContent(playlistUrl.trim()) }
                                         player.stop()
                                         selected = null
                                         channels = content.first
@@ -1493,8 +1493,18 @@ private fun loadProfileContent(profile: PlaylistProfile): Pair<List<Channel>, Li
         val vod = parseCatalog(downloadText(vodApi))
         live to vod
     } else {
-        parseM3uCatalog(downloadText(profile.address))
+        loadM3uContent(profile.address)
     }
+}
+
+private fun loadM3uContent(address: String): Pair<List<Channel>, List<CatalogItem>> {
+    val parsed = parseM3uCatalog(downloadText(address))
+    // Algunas listas M3U publican solo TV aunque el enlace incluya credenciales Xtream.
+    // En ese caso recuperamos VOD desde la API para que Películas no quede vacía.
+    if (parsed.second.isNotEmpty()) return parsed
+    val access = providerAccess(address) ?: return parsed
+    val vodJson = providerCatalog(address, "get_vod_streams")
+    return parsed.first to parseCatalog(vodJson)
 }
 
 private fun loadProfileChannels(profile: PlaylistProfile): List<Channel> =
