@@ -41,12 +41,12 @@ $("saveAd").onclick=async()=>{try{await call("set_ad",{image_url:$("adImageUrl")
 async function loadAppUpdate(){
  try{
   const r=await call("get_app_update");
-  const readyVersion=547;
+  const readyVersion=548;
   if(Number(r.version_code||0)<readyVersion){
    $("appVersionCode").value=String(readyVersion);
    $("appVersionName").value="2.3";
    $("appApkUrl").value="https://github.com/daniramirez0979-rgb/mi-iptv-efecto/releases/download/efecto-tv-2.3/Efecto-TV-2.3.apk";
-   $("appUpdateMessage").value="Hay una nueva versión de Efecto TV 2.3. Actualizá para cambiar de canal desde pantalla completa.";
+   $("appUpdateMessage").value="Corrección de Efecto TV 2.3: películas y TV en vivo separadas, y cambio de canales en pantalla completa.";
    $("appUpdateAuthorized").checked=false;
    msg("appUpdateMsg","Efecto TV 2.3 listo para publicar. Marcá Autorizar y guardá para avisar a los televisores.");
   }else{
