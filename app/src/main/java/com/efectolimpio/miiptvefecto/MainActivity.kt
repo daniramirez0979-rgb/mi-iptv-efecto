@@ -90,6 +90,18 @@ private inline fun safePrefWrite(action: () -> Unit) {
     try { action() } catch (_: Exception) { /* Preferencias dañadas: no cerrar la aplicación. */ }
 }
 
+private fun createPlaybackMediaItem(url: String): MediaItem {
+    val path = url.substringBefore('?').lowercase()
+    val mimeType = when {
+        path.endsWith(".m3u8") -> MimeTypes.APPLICATION_M3U8
+        path.endsWith(".mpd") -> MimeTypes.APPLICATION_MPD
+        else -> null
+    }
+    return MediaItem.Builder().setUri(url).apply {
+        if (mimeType != null) setMimeType(mimeType)
+    }.build()
+}
+
 
 // Limita el consumo de memoria al iniciar sesión en TV Box con poca RAM.
 
