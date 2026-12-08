@@ -190,6 +190,7 @@ fun MiIptvApp() {
     var customerPassword by remember { mutableStateOf("") }
     var rememberCustomerLogin by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    var notifiedUpdateCode by remember { mutableIntStateOf(0) }
     var updateInstalling by remember { mutableStateOf(false) }
     var showFullscreenChannels by remember { mutableStateOf(false) }
     var adConfig by remember { mutableStateOf(TvAdConfig()) }
@@ -276,14 +277,19 @@ fun MiIptvApp() {
     }
     LaunchedEffect(showAd) { if (showAd) { delay(adConfig.durationSeconds * 1000L); showAd = false } }
 
-    // Consulta silenciosa: el panel solo habilita el aviso cuando el administrador lo autoriza.
+    // Consulta periódica: también detecta una actualización autorizada mientras la app sigue abierta.
+    // No vuelve a mostrar el mismo aviso si el usuario eligió "Ahora no" durante esta sesión.
     LaunchedEffect(Unit) {
-        try {
-            val info = withContext(Dispatchers.IO) { fetchAuthorizedAppUpdate() }
-            if (info != null && info.first > BuildConfig.VERSION_CODE) {
-                updateDialog = Triple(info.second, info.third, info.fourth)
-            }
-        } catch (_: Exception) { /* sin aviso si no hay conexión */ }
+        while (true) {
+            try {
+                val info = withContext(Dispatchers.IO) { fetchAuthorizedAppUpdate() }
+                if (info != null && info.first > BuildConfig.VERSION_CODE && info.first > notifiedUpdateCode) {
+                    notifiedUpdateCode = info.first
+                    updateDialog = Triple(info.second, info.third, info.fourth)
+                }
+            } catch (_: Exception) { /* sin aviso si no hay conexión; reintentar */ }
+            delay(60_000L)
+        }
     }
 
     val httpFactory = remember {
