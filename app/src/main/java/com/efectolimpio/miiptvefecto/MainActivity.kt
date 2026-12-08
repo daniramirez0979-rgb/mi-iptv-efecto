@@ -1166,11 +1166,9 @@ fun MiIptvApp() {
                                 activeProfileId = active!!.id
                                 playlistUrl = active!!.address
                                 channels = loadedChannels
-                                movies = emptyList()
-                                moviesLoaded = false
                                 catalogLoading = false
                                 section = Section.HOME
-                                status = "Bienvenido ${user} · ${loadedChannels.size} canales"
+                                status = "Bienvenido ${user} · ${loadedChannels.size} canales y ${movies.size} películas"
                                 authenticated = true
                             } catch (e: Exception) {
                                 loginError = e.message ?: "No se pudo iniciar sesión."
