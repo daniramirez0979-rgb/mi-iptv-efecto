@@ -834,62 +834,6 @@ fun MiIptvApp() {
                                     }
                                 }
                             }
-                            if (showFullscreenChannels) {
-                                Column(
-                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 22.dp)
-                                        .width(370.dp).fillMaxHeight(0.84f)
-                                        .background(Color(0xF50A1725), RoundedCornerShape(22.dp))
-                                        .border(1.dp, Color(0xFF31516A), RoundedCornerShape(22.dp))
-                                        .padding(16.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text("EFECTO TV", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                                            Text("${channels.size} disponibles", color = Muted, fontSize = 13.sp)
-                                        }
-                                        IconButton(onClick = { showFullscreenChannels = false }) {
-                                            Icon(Icons.Default.Close, contentDescription = "Cerrar lista", tint = White)
-                                        }
-                                    }
-                                    Spacer(Modifier.height(10.dp))
-                                    LazyColumn(
-                                        Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        items(channels, key = { it.url }) { channel ->
-                                            val active = channel.url == selected?.url
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth()
-                                                    .background(if (active) Color(0xFF123F59) else Color(0xFF10283A), RoundedCornerShape(12.dp))
-                                                    .border(if (active) 1.dp else 0.dp, if (active) Cyan else Color.Transparent, RoundedCornerShape(12.dp))
-                                                    .clickable {
-                                                        selected = channel
-                                                        showFullscreenChannels = false
-                                                    }
-                                                    .focusable()
-                                                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    (channels.indexOf(channel) + 1).toString().padStart(2, '0'),
-                                                    color = if (active) Cyan else Muted,
-                                                    fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.width(30.dp)
-                                                )
-                                                Text(
-                                                    channel.name,
-                                                    color = if (active) White else Color(0xFFD7E3EC),
-                                                    fontSize = 14.sp,
-                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                if (active) Icon(Icons.Default.GraphicEq, contentDescription = "En reproducción", tint = Cyan, modifier = Modifier.size(18.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
                         if (isFullscreen && !playingMovie && showFullscreenChannels) {
                             // Guía lateral: se abre con las flechas arriba/abajo del control remoto.
                             Column(
