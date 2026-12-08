@@ -328,7 +328,9 @@ fun MiIptvApp() {
     LaunchedEffect(authenticated, customerUsername, customerPassword) {
         if (authenticated && customerUsername.isNotBlank()) {
             while (true) {
-                delay(15_000)
+                // Mientras hay una transmisión activa, comprobar el bloqueo cada 5 segundos.
+                // En reposo se conserva el intervalo de 15 segundos para reducir consultas.
+                delay(if (selected != null) 5_000L else 15_000L)
                 try {
                     val refreshed = withContext(Dispatchers.IO) { customerLogin(customerUsername, customerPassword, installationDeviceId, deviceLabel) }
                     val updatedProfiles = refreshed.playlists.take(1).map { address ->
