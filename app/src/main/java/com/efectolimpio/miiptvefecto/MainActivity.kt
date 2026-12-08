@@ -642,55 +642,114 @@ fun MiIptvApp() {
                         }, modifier = Modifier.fillMaxSize())
                         if (isFullscreen && !playingMovie) {
                             val currentChannelIndex = channels.indexOfFirst { it.url == selected?.url }
+                            val previousEnabled = currentChannelIndex > 0
+                            val nextEnabled = currentChannelIndex >= 0 && currentChannelIndex < channels.lastIndex
+
+                            // Controles de TV compactos, alineados abajo y con jerarquía visual clara.
                             Row(
-                                modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
-                                    .background(Color(0xCC071827), RoundedCornerShape(14.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
+                                    .background(Color(0xF20A1725), RoundedCornerShape(24.dp))
+                                    .border(1.dp, Color(0xFF29445A), RoundedCornerShape(24.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                TextButton(
-                                    enabled = currentChannelIndex > 0,
-                                    onClick = { selected = channels[currentChannelIndex - 1] }
-                                ) { Text("CH −", color = White, fontWeight = FontWeight.Bold) }
-                                TextButton(onClick = { showFullscreenChannels = !showFullscreenChannels }) {
-                                    Icon(Icons.Default.LiveTv, contentDescription = null, tint = Cyan)
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("CANALES", color = White, fontWeight = FontWeight.Bold)
+                                Box(
+                                    modifier = Modifier.size(width = 92.dp, height = 54.dp)
+                                        .background(if (previousEnabled) Color(0xFF17364D) else Color(0xFF182532), RoundedCornerShape(15.dp))
+                                        .clickable(enabled = previousEnabled) { selected = channels[currentChannelIndex - 1] }
+                                        .focusable(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Icon(Icons.Default.SkipPrevious, contentDescription = null, tint = if (previousEnabled) White else Muted)
+                                        Text("ANT.", color = if (previousEnabled) White else Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
-                                TextButton(
-                                    enabled = currentChannelIndex >= 0 && currentChannelIndex < channels.lastIndex,
-                                    onClick = { if (currentChannelIndex >= 0 && currentChannelIndex < channels.lastIndex) selected = channels[currentChannelIndex + 1] }
-                                ) { Text("CH +", color = White, fontWeight = FontWeight.Bold) }
+                                Column(
+                                    modifier = Modifier.widthIn(min = 180.dp).height(54.dp)
+                                        .background(Color(0xFF102A40), RoundedCornerShape(15.dp))
+                                        .clickable { showFullscreenChannels = !showFullscreenChannels }
+                                        .focusable().padding(horizontal = 16.dp),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Icon(Icons.Default.LiveTv, contentDescription = null, tint = Cyan, modifier = Modifier.size(19.dp))
+                                        Text("LISTA DE CANALES", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                                    }
+                                    Text(
+                                        selected?.name ?: "Elegir canal",
+                                        color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier.size(width = 92.dp, height = 54.dp)
+                                        .background(if (nextEnabled) Color(0xFF087FA8) else Color(0xFF182532), RoundedCornerShape(15.dp))
+                                        .clickable(enabled = nextEnabled) { selected = channels[currentChannelIndex + 1] }
+                                        .focusable(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("SIG.", color = if (nextEnabled) White else Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Icon(Icons.Default.SkipNext, contentDescription = null, tint = if (nextEnabled) White else Muted)
+                                    }
+                                }
                             }
                             if (showFullscreenChannels) {
                                 Column(
-                                    modifier = Modifier.align(Alignment.CenterEnd).padding(12.dp)
-                                        .width(300.dp).fillMaxHeight(0.88f)
-                                        .background(Color(0xEE071827), RoundedCornerShape(16.dp))
-                                        .padding(10.dp)
+                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 22.dp)
+                                        .width(370.dp).fillMaxHeight(0.84f)
+                                        .background(Color(0xF50A1725), RoundedCornerShape(22.dp))
+                                        .border(1.dp, Color(0xFF31516A), RoundedCornerShape(22.dp))
+                                        .padding(16.dp)
                                 ) {
-                                    Text("ELEGIR CANAL", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Spacer(Modifier.height(6.dp))
-                                    LazyColumn(Modifier.weight(1f)) {
-                                        items(channels, key = { it.url }) { channel ->
-                                            TextButton(
-                                                onClick = {
-                                                    selected = channel
-                                                    showFullscreenChannels = false
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(
-                                                    channel.name,
-                                                    color = if (channel.url == selected?.url) Cyan else White,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                            }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("CANALES", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                                            Text("${channels.size} disponibles", color = Muted, fontSize = 13.sp)
+                                        }
+                                        IconButton(onClick = { showFullscreenChannels = false }) {
+                                            Icon(Icons.Default.Close, contentDescription = "Cerrar lista", tint = White)
                                         }
                                     }
-                                    TextButton(onClick = { showFullscreenChannels = false }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("CERRAR")
+                                    Spacer(Modifier.height(10.dp))
+                                    LazyColumn(
+                                        Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        items(channels, key = { it.url }) { channel ->
+                                            val active = channel.url == selected?.url
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth()
+                                                    .background(if (active) Color(0xFF123F59) else Color(0xFF10283A), RoundedCornerShape(12.dp))
+                                                    .border(if (active) 1.dp else 0.dp, if (active) Cyan else Color.Transparent, RoundedCornerShape(12.dp))
+                                                    .clickable {
+                                                        selected = channel
+                                                        showFullscreenChannels = false
+                                                    }
+                                                    .focusable()
+                                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    (channels.indexOf(channel) + 1).toString().padStart(2, '0'),
+                                                    color = if (active) Cyan else Muted,
+                                                    fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.width(30.dp)
+                                                )
+                                                Text(
+                                                    channel.name,
+                                                    color = if (active) White else Color(0xFFD7E3EC),
+                                                    fontSize = 14.sp,
+                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (active) Icon(Icons.Default.GraphicEq, contentDescription = "En reproducción", tint = Cyan, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
                                     }
                                 }
                             }
