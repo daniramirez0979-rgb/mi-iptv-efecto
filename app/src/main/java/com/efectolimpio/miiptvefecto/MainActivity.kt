@@ -26,6 +26,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,6 +36,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -190,8 +198,11 @@ fun MiIptvApp() {
     var customerPassword by remember { mutableStateOf("") }
     var rememberCustomerLogin by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    var updatePromptedVersionCode by remember { mutableStateOf(0) }
     var updateInstalling by remember { mutableStateOf(false) }
     var showFullscreenChannels by remember { mutableStateOf(false) }
+    var fullscreenChannelGuideIndex by remember { mutableIntStateOf(0) }
+    val fullscreenPlayerFocusRequester = remember { FocusRequester() }
     var adConfig by remember { mutableStateOf(TvAdConfig()) }
     var adBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showAd by remember { mutableStateOf(false) }
@@ -276,14 +287,28 @@ fun MiIptvApp() {
     }
     LaunchedEffect(showAd) { if (showAd) { delay(adConfig.durationSeconds * 1000L); showAd = false } }
 
-    // Consulta silenciosa: el panel solo habilita el aviso cuando el administrador lo autoriza.
-    LaunchedEffect(Unit) {
-        try {
-            val info = withContext(Dispatchers.IO) { fetchAuthorizedAppUpdate() }
-            if (info != null && info.first > BuildConfig.VERSION_CODE) {
-                updateDialog = Triple(info.second, info.third, info.fourth)
+    // Consulta OTA automática mientras el usuario navega por los menús.
+    // No consulta ni interrumpe la reproducción; vuelve a comprobar cada 60 segundos.
+    LaunchedEffect(authenticated) {
+        if (authenticated) {
+            while (true) {
+                if (selected == null && updateDialog == null && !updateInstalling) {
+                    try {
+                        val info = withContext(Dispatchers.IO) { fetchAuthorizedAppUpdate() }
+                        if (info != null &&
+                            info.first > BuildConfig.VERSION_CODE &&
+                            info.first != updatePromptedVersionCode
+                        ) {
+                            updatePromptedVersionCode = info.first
+                            updateDialog = Triple(info.second, info.third, info.fourth)
+                        }
+                    } catch (_: Exception) {
+                        // Sin conexión: se reintenta en el siguiente ciclo.
+                    }
+                }
+                delay(60_000)
             }
-        } catch (_: Exception) { /* sin aviso si no hay conexión */ }
+        }
     }
 
     val httpFactory = remember {
@@ -322,7 +347,7 @@ fun MiIptvApp() {
     LaunchedEffect(authenticated, customerUsername, customerPassword) {
         if (authenticated && customerUsername.isNotBlank()) {
             while (true) {
-                delay(15_000)
+                delay(3_000)
                 try {
                     val refreshed = withContext(Dispatchers.IO) { customerLogin(customerUsername, customerPassword, installationDeviceId, deviceLabel) }
                     val updatedProfiles = refreshed.playlists.take(1).map { address ->
@@ -487,6 +512,7 @@ fun MiIptvApp() {
                                     updateInstalling = true
                                     try {
                                         val apk = withContext(Dispatchers.IO) { downloadUpdateApk(pending.third, context) }
+                                        withContext(Dispatchers.IO) { validateUpdateApk(apk, context) }
                                         val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
                                         val installIntent = Intent(Intent.ACTION_VIEW).apply {
                                             setDataAndType(apkUri, "application/vnd.android.package-archive")
@@ -619,57 +645,92 @@ fun MiIptvApp() {
                         }, modifier = Modifier.fillMaxSize())
                         if (isFullscreen && !playingMovie) {
                             val currentChannelIndex = channels.indexOfFirst { it.url == selected?.url }
-                            Row(
-                                modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
-                                    .background(Color(0xCC071827), RoundedCornerShape(14.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TextButton(
-                                    enabled = currentChannelIndex > 0,
-                                    onClick = { selected = channels[currentChannelIndex - 1] }
-                                ) { Text("CH −", color = White, fontWeight = FontWeight.Bold) }
-                                TextButton(onClick = { showFullscreenChannels = !showFullscreenChannels }) {
-                                    Icon(Icons.Default.LiveTv, contentDescription = null, tint = Cyan)
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("CANALES", color = White, fontWeight = FontWeight.Bold)
-                                }
-                                TextButton(
-                                    enabled = currentChannelIndex >= 0 && currentChannelIndex < channels.lastIndex,
-                                    onClick = { if (currentChannelIndex >= 0 && currentChannelIndex < channels.lastIndex) selected = channels[currentChannelIndex + 1] }
-                                ) { Text("CH +", color = White, fontWeight = FontWeight.Bold) }
-                            }
-                            if (showFullscreenChannels) {
-                                Column(
-                                    modifier = Modifier.align(Alignment.CenterEnd).padding(12.dp)
-                                        .width(300.dp).fillMaxHeight(0.88f)
-                                        .background(Color(0xEE071827), RoundedCornerShape(16.dp))
-                                        .padding(10.dp)
-                                ) {
-                                    Text("ELEGIR CANAL", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Spacer(Modifier.height(6.dp))
-                                    LazyColumn(Modifier.weight(1f)) {
-                                        items(channels, key = { it.url }) { channel ->
-                                            TextButton(
-                                                onClick = {
-                                                    selected = channel
-                                                    showFullscreenChannels = false
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(
-                                                    channel.name,
-                                                    color = if (channel.url == selected?.url) Cyan else White,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
+                            val guideIndex = fullscreenChannelGuideIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))
+                            Box(
+                                modifier = Modifier.fillMaxSize()
+                                    .focusRequester(fullscreenPlayerFocusRequester)
+                                    .onPreviewKeyEvent { event ->
+                                        if (event.type != KeyEventType.KeyDown || channels.isEmpty()) {
+                                            false
+                                        } else when (event.key) {
+                                            Key.DirectionUp -> {
+                                                if (!showFullscreenChannels) {
+                                                    fullscreenChannelGuideIndex = currentChannelIndex.coerceAtLeast(0)
+                                                    showFullscreenChannels = true
+                                                } else {
+                                                    fullscreenChannelGuideIndex = (guideIndex - 1).coerceAtLeast(0)
+                                                }
+                                                true
                                             }
+                                            Key.DirectionDown -> {
+                                                if (!showFullscreenChannels) {
+                                                    fullscreenChannelGuideIndex = currentChannelIndex.coerceAtLeast(0)
+                                                    showFullscreenChannels = true
+                                                } else {
+                                                    fullscreenChannelGuideIndex = (guideIndex + 1).coerceAtMost(channels.lastIndex)
+                                                }
+                                                true
+                                            }
+                                            Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
+                                                if (showFullscreenChannels) {
+                                                    selected = channels[guideIndex]
+                                                    showFullscreenChannels = false
+                                                }
+                                                true
+                                            }
+                                            Key.Back, Key.Escape -> {
+                                                if (showFullscreenChannels) {
+                                                    showFullscreenChannels = false
+                                                    true
+                                                } else false
+                                            }
+                                            else -> false
                                         }
                                     }
-                                    TextButton(onClick = { showFullscreenChannels = false }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("CERRAR")
+                                    .focusable()
+                            ) {
+                                if (showFullscreenChannels) {
+                                    Column(
+                                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight()
+                                            .width(340.dp)
+                                            .background(Color(0xE8071827))
+                                            .border(1.dp, Color(0x553BC9DD))
+                                            .padding(horizontal = 14.dp, vertical = 18.dp)
+                                    ) {
+                                        Text("TV EN VIVO", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text("Elegí un canal", color = White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                        Spacer(Modifier.height(12.dp))
+                                        val guideListState = rememberLazyListState()
+                                        LaunchedEffect(guideIndex) {
+                                            if (channels.isNotEmpty()) guideListState.animateScrollToItem(guideIndex.coerceIn(0, channels.lastIndex))
+                                        }
+                                        LazyColumn(Modifier.weight(1f), state = guideListState) {
+                                            items(channels, key = { it.url }) { channel ->
+                                                val index = channels.indexOfFirst { it.url == channel.url }
+                                                val focused = index == guideIndex
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                                                        .background(if (focused) Color(0xFFFFE600) else Color(0x33102A40), RoundedCornerShape(9.dp))
+                                                        .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFFFE600) else Color(0x334F7185), RoundedCornerShape(9.dp))
+                                                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text((index + 1).toString().padStart(2, '0'), color = if (focused) Navy else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    Spacer(Modifier.width(10.dp))
+                                                    Text(channel.name, color = if (focused) Navy else White, fontSize = 14.sp, fontWeight = if (focused) FontWeight.Black else FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                                                    if (channel.url == selected?.url) {
+                                                        Text("EN VIVO", color = if (focused) Navy else Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.height(8.dp))
+                                        Text("▲  ▼  MOVER     OK  VER CANAL", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
+                            }
+                            LaunchedEffect(isFullscreen, selected, playingMovie) {
+                                if (isFullscreen && !playingMovie) fullscreenPlayerFocusRequester.requestFocus()
                             }
                             IconButton(
                                 onClick = { isFullscreen = false },
@@ -679,8 +740,7 @@ fun MiIptvApp() {
                                 Icon(Icons.Default.FullscreenExit, contentDescription = "Salir de pantalla completa",
                                     tint = Color.White, modifier = Modifier.size(32.dp))
                             }
-                        }
-                    }
+                        }                    }
                     LaunchedEffect(selected) {
                         selected?.let { channel ->
                             val uri = Uri.parse(channel.url)
@@ -1132,12 +1192,19 @@ fun MiIptvApp() {
 }
 
 @Composable private fun HomeTile(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Card(modifier.clickable(onClick = onClick).focusable(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(15.dp)) {
+    var focused by remember { mutableStateOf(false) }
+    Card(
+        modifier.onFocusChanged { focused = it.isFocused }
+            .border(if (focused) 4.dp else 1.dp, if (focused) Color(0xFFFFE600) else Color(0xFF24465C), RoundedCornerShape(15.dp))
+            .clickable(onClick = onClick).focusable(),
+        colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFFFFE600) else Panel),
+        shape = RoundedCornerShape(15.dp)
+    ) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
-            Icon(icon, null, tint = Cyan, modifier = Modifier.size(27.dp))
+            Icon(icon, null, tint = if (focused) Navy else Cyan, modifier = Modifier.size(27.dp))
             Spacer(Modifier.height(12.dp))
-            Text(title, color = White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text(subtitle, color = Muted, fontSize = 10.sp)
+            Text(title, color = if (focused) Navy else White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(subtitle, color = if (focused) Navy else Muted, fontSize = 10.sp)
         }
     }
 }
@@ -1167,36 +1234,43 @@ fun MiIptvApp() {
 }
 
 @Composable private fun ChannelRow(channel: Channel, favorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).focusable(),
-        colors = CardDefaults.cardColors(containerColor = Panel),
+        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+            .border(if (focused) 4.dp else 1.dp, if (focused) Color(0xFFFFE600) else Color(0xFF24465C), RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick).focusable(),
+        colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFFFFE600) else Panel),
         shape = RoundedCornerShape(12.dp)
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.PlayCircle, null, tint = Cyan, modifier = Modifier.size(32.dp))
+            Icon(Icons.Default.PlayCircle, null, tint = if (focused) Navy else Cyan, modifier = Modifier.size(32.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(channel.name, color = White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
-                Text(channel.group, color = Muted, fontSize = 12.sp, maxLines = 1)
+                Text(channel.name, color = if (focused) Navy else White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
+                Text(channel.group, color = if (focused) Navy else Muted, fontSize = 12.sp, maxLines = 1)
             }
             IconButton(onClick = onFavorite) {
-                Icon(if (favorite) Icons.Default.Star else Icons.Default.StarBorder, null, tint = if (favorite) Cyan else Muted)
+                Icon(if (favorite) Icons.Default.Star else Icons.Default.StarBorder, null, tint = if (focused) Navy else if (favorite) Cyan else Muted)
             }
         }
     }
 }
 
 @Composable private fun CatalogRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).focusable(),
-        colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(12.dp)) {
+    var focused by remember { mutableStateOf(false) }
+    Card(modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+        .border(if (focused) 4.dp else 1.dp, if (focused) Color(0xFFFFE600) else Color(0xFF24465C), RoundedCornerShape(12.dp))
+        .clickable(onClick = onClick).focusable(),
+        colors = CardDefaults.cardColors(containerColor = if (focused) Color(0xFFFFE600) else Panel),
+        shape = RoundedCornerShape(12.dp)) {
         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.PlayCircle, null, tint = Cyan, modifier = Modifier.size(27.dp))
+            Icon(Icons.Default.PlayCircle, null, tint = if (focused) Navy else Cyan, modifier = Modifier.size(27.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text(subtitle, color = Muted, fontSize = 10.sp)
+                Text(title, color = if (focused) Navy else White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(subtitle, color = if (focused) Navy else Muted, fontSize = 10.sp)
             }
-            Text("ABRIR", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+            Text("ABRIR", color = if (focused) Navy else Cyan, fontWeight = FontWeight.Bold, fontSize = 10.sp)
         }
     }
 }
@@ -1460,7 +1534,15 @@ private fun parseXtream(json: String, base: String, user: String, pass: String):
         val name = item.optString("name", "Canal $id")
         val ext = item.optString("container_extension", "m3u8").ifBlank { "m3u8" }
         val category = item.optString("category_name", "Canales")
-        if (id.isNotBlank()) result += Channel(name, "$base/live/${Uri.encode(user)}/${Uri.encode(pass)}/$id.$ext", category)
+        val streamType = item.optString("stream_type", "live").lowercase()
+        // Algunos proveedores mezclan respuestas o clasifican mal las categorías.
+        // Solo se muestran aquí entradas de TV en vivo; VOD queda fuera de esta lista.
+        val vodCategory = listOf("pelicul", "movie", "film", "vod", "serie", "series", "temporada", "episodio", "anime", "cine")
+            .any { category.lowercase().contains(it) }
+        val vodExtension = ext.lowercase() in setOf("mp4", "mkv", "avi", "mov", "wmv")
+        if (id.isNotBlank() && streamType == "live" && !vodCategory && !vodExtension) {
+            result += Channel(name, "$base/live/${Uri.encode(user)}/${Uri.encode(pass)}/$id.$ext", category)
+        }
     }
     return result
 }
@@ -1494,8 +1576,9 @@ private fun isLivePlaylistEntry(group: String, url: String): Boolean {
     val u = url.lowercase()
     val vodGroup = listOf("pelicul", "movie", "film", "vod", "serie", "series", "temporada", "episodio", "episode", "anime", "cine")
         .any { g.contains(it) }
-    val vodPath = listOf("/movie/", "/series/", "/vod/").any { u.contains(it) }
-    val vodFile = listOf(".mkv", ".avi", ".mp4", ".mov", ".wmv").any { u.substringBefore('?').endsWith(it) }
+    val path = u.substringBefore('?').substringBefore('#')
+    val vodPath = listOf("/movie/", "/series/", "/vod/").any { path.contains(it) }
+    val vodFile = listOf(".mkv", ".avi", ".mp4", ".mov", ".wmv").any { path.endsWith(it) }
     return !vodGroup && !vodPath && !vodFile
 }
 
@@ -1668,6 +1751,43 @@ private fun downloadUpdateApk(url: String, context: android.content.Context): Fi
     } finally {
         connection.disconnect()
         if (partial.exists()) partial.delete()
+    }
+}
+
+private fun validateUpdateApk(apk: File, context: android.content.Context) {
+    val pm = context.packageManager
+    val flags = if (android.os.Build.VERSION.SDK_INT >= 28)
+        android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+    else android.content.pm.PackageManager.GET_SIGNATURES
+    val archive = pm.getPackageArchiveInfo(apk.absolutePath, flags)
+        ?: error("El archivo descargado no es una APK válida.")
+    require(archive.packageName == context.packageName) {
+        "La APK pertenece a otra aplicación. No se instalará."
+    }
+    val installed = pm.getPackageInfo(context.packageName, flags)
+    val downloadedVersion = if (android.os.Build.VERSION.SDK_INT >= 28)
+        archive.longVersionCode else archive.versionCode.toLong()
+    val installedVersion = if (android.os.Build.VERSION.SDK_INT >= 28)
+        installed.longVersionCode else installed.versionCode.toLong()
+    require(downloadedVersion > installedVersion) {
+        "La actualización no es más nueva que la instalada. No se modificó la aplicación."
+    }
+    fun signerDigests(info: android.content.pm.PackageInfo): Set<String> {
+        val signatures = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val signing = info.signingInfo ?: error("No se pudo comprobar la firma digital.")
+            signing.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures ?: emptyArray()
+        }
+        require(signatures.isNotEmpty()) { "La APK no tiene una firma digital válida." }
+        return signatures.map { signature ->
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+            digest.joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
+    require(signerDigests(archive) == signerDigests(installed)) {
+        "La firma digital no coincide con la aplicación instalada. No se instalará para evitar el error de paquete."
     }
 }
 
