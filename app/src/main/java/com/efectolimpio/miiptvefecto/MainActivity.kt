@@ -1601,13 +1601,56 @@ private fun loadProfileContent(profile: PlaylistProfile): Pair<List<Channel>, Li
 }
 
 private fun loadM3uContent(address: String): Pair<List<Channel>, List<CatalogItem>> {
-    val parsed = parseM3uCatalog(downloadText(address))
+    // Procesa la lista línea por línea: evita guardar una M3U completa en RAM,
+    // algo especialmente importante en Android TV y listas con miles de entradas.
+    val parsed = downloadM3uCatalog(address)
     // Algunas listas M3U publican solo TV aunque el enlace incluya credenciales Xtream.
     // En ese caso recuperamos VOD desde la API para que Películas no quede vacía.
     if (parsed.second.isNotEmpty()) return parsed
     val access = providerAccess(address) ?: return parsed
     val vodJson = providerCatalog(address, "get_vod_streams")
     return parsed.first to parseCatalog(vodJson)
+}
+
+private fun downloadM3uCatalog(address: String): Pair<List<Channel>, List<CatalogItem>> {
+    val connection = URL(address).openConnection() as HttpURLConnection
+    connection.connectTimeout = 20000
+    connection.readTimeout = 30000
+    connection.instanceFollowRedirects = true
+    connection.setRequestProperty("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
+    connection.setRequestProperty("Accept", "*/*")
+    return try {
+        val code = connection.responseCode
+        if (code !in 200..299) error("El servidor respondió HTTP $code")
+        val live = mutableListOf<Channel>()
+        val vod = mutableListOf<CatalogItem>()
+        var name = "Canal"
+        var group = "Canales"
+        connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+            while (true) {
+                val raw = reader.readLine() ?: break
+                val line = raw.trim()
+                if (line.startsWith("#EXTINF", true)) {
+                    name = line.substringAfterLast(',').trim().ifBlank { "Contenido" }
+                    group = Regex("""group-title="([^"]*)"""").find(line)?.groupValues?.get(1) ?: "Sin categoría"
+                } else if (line.isNotBlank() && !line.startsWith("#") &&
+                    (line.startsWith("http://") || line.startsWith("https://"))) {
+                    if (isLivePlaylistEntry(group, line)) {
+                        live.add(Channel(name, line, group))
+                    } else {
+                        val path = line.substringBefore('?').substringBefore('#')
+                        val ext = path.substringAfterLast('.', "mp4").ifBlank { "mp4" }
+                        vod.add(CatalogItem(id = line, name = name, category = group, extension = ext, url = line))
+                    }
+                    name = "Canal"
+                    group = "Canales"
+                }
+            }
+        }
+        live to vod
+    } finally {
+        connection.disconnect()
+    }
 }
 
 private fun loadProfileChannels(profile: PlaylistProfile): List<Channel> =
