@@ -36,7 +36,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Modifier
@@ -515,12 +515,12 @@ fun MiIptvApp() {
             Modifier.fillMaxSize().background(Navy).onPreviewKeyEvent { event ->
                 if (isFullscreen && !playingMovie && event.type == KeyEventType.KeyUp) {
                     val currentIndex = channels.indexOfFirst { it.url == selected?.url }
-                    when (event.nativeKeyEvent.keyCode) {
-                        android.view.KeyEvent.KEYCODE_CHANNEL_UP -> {
+                    when (event.key) {
+                        Key(android.view.KeyEvent.KEYCODE_CHANNEL_UP.toLong()) -> {
                             if (currentIndex > 0) selected = channels[currentIndex - 1]
                             true
                         }
-                        android.view.KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                        Key(android.view.KeyEvent.KEYCODE_CHANNEL_DOWN.toLong()) -> {
                             if (currentIndex >= 0 && currentIndex < channels.lastIndex) selected = channels[currentIndex + 1]
                             true
                         }
