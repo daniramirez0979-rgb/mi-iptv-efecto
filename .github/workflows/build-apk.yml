@@ -112,7 +112,7 @@ jobs:
               raise SystemExit("El versionCode debe ser 552 para esta publicación.")
           if 'versionName = "2.8"' not in s:
               raise SystemExit("La versión visible de la app no es 2.8; se cancela la publicación.")
-          print("Versión visible de APK: 2.8; versionCode: 552")
+          print("Versión visible de APK: 2.8; versionCode: 553")
           PY
 
       - name: Configurar firma permanente en Gradle
