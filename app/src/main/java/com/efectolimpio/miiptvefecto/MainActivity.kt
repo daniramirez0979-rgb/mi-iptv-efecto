@@ -393,23 +393,22 @@ fun MiIptvApp() {
         }
     }
 
+    // Reinicia el contador únicamente cuando el usuario cambia de contenido.
+    LaunchedEffect(selected?.url) { retriedChannelUrl = null }
+
     // Si falla un canal, intenta el mismo canal en la siguiente lista guardada.
     DisposableEffect(player, selected, activeProfileId, profiles, autoBackup) {
         val listener = object : androidx.media3.common.Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == androidx.media3.common.Player.STATE_READY) {
-                    retriedChannelUrl = null
-                }
-            }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 val failedChannel = selected ?: return
+                val detail = error.errorCodeName + (error.cause?.message?.let { ": " + it } ?: "")
                 if (retriedChannelUrl != failedChannel.url) {
                     retriedChannelUrl = failedChannel.url
                     status = "Reintentando ${failedChannel.name}…"
                     scope.launch {
                         delay(800)
                         if (selected?.url == failedChannel.url) {
-                            player.setMediaItem(MediaItem.fromUri(failedChannel.url))
+                            player.setMediaItem(createPlaybackMediaItem(failedChannel.url))
                             player.prepare()
                             player.playWhenReady = true
                         }
@@ -417,7 +416,7 @@ fun MiIptvApp() {
                     return
                 }
                 if (!autoBackup || failoverBusy || profiles.size < 2) {
-                    status = "No se pudo reproducir. Revisá la conexión o elegí otra lista."
+                    status = "No se pudo reproducir (" + detail + "). Revisá el enlace o el servidor."
                     return
                 }
                 scope.launch {
@@ -956,12 +955,7 @@ fun MiIptvApp() {
                     }
                     LaunchedEffect(selected) {
                         selected?.let { channel ->
-                            val uri = Uri.parse(channel.url)
-                            val builder = MediaItem.Builder().setUri(uri)
-                            val path = uri.path.orEmpty().lowercase()
-                            if (path.endsWith(".m3u8")) builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                            if (path.endsWith(".mpd")) builder.setMimeType(MimeTypes.APPLICATION_MPD)
-                            player.setMediaItem(builder.build())
+                            player.setMediaItem(createPlaybackMediaItem(channel.url))
                             player.prepare()
                             player.playWhenReady = true
                         }
@@ -1026,9 +1020,7 @@ fun MiIptvApp() {
                                 OutlinedButton(onClick = {
                                     player.stop()
                                     selected?.let { channel ->
-                                        val uri = Uri.parse(channel.url)
-                                        val item = MediaItem.Builder().setUri(uri).build()
-                                        player.setMediaItem(item); player.prepare(); player.playWhenReady = true
+                                        player.setMediaItem(createPlaybackMediaItem(channel.url)); player.prepare(); player.playWhenReady = true
                                     }
                                 }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
                                     Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
