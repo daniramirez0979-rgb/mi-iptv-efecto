@@ -708,7 +708,7 @@ fun MiIptvApp() {
                                     .border(1.dp, Color(0xFF29445A))
                                     .padding(if (isTvLayout) 12.dp else 6.dp)
                             ) {
-                                Text("CANALES", color = White,
+                                Text("EFECTO TV", color = White,
                                     fontSize = if (isTvLayout) 17.sp else 11.sp,
                                     fontWeight = FontWeight.ExtraBold, maxLines = 1)
                                 Text("${channels.size} disponibles", color = Muted,
@@ -813,7 +813,7 @@ fun MiIptvApp() {
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                         Icon(Icons.Default.LiveTv, contentDescription = null, tint = Cyan, modifier = Modifier.size(19.dp))
-                                        Text("LISTA DE CANALES", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                                        Text("EFECTO TV", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                                     }
                                     Text(
                                         selected?.name ?: "Elegir canal",
@@ -844,7 +844,7 @@ fun MiIptvApp() {
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
-                                            Text("CANALES", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                                            Text("EFECTO TV", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
                                             Text("${channels.size} disponibles", color = Muted, fontSize = 13.sp)
                                         }
                                         IconButton(onClick = { showFullscreenChannels = false }) {
@@ -901,7 +901,7 @@ fun MiIptvApp() {
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text("GUÍA DE CANALES", color = White, fontWeight = FontWeight.ExtraBold, fontSize = if (isTvLayout) 22.sp else 18.sp)
+                                        Text("EFECTO TV", color = White, fontWeight = FontWeight.ExtraBold, fontSize = if (isTvLayout) 22.sp else 18.sp)
                                         Text("↑ ↓ para recorrer · OK para cambiar", color = Muted, fontSize = 12.sp)
                                     }
                                     IconButton(onClick = { showFullscreenChannels = false }) {
