@@ -548,11 +548,11 @@ fun MiIptvApp() {
                             .onFocusChanged { focused = it.isFocused }
                             .border(
                                 width = if (focused) 4.dp else if (active) 2.dp else 0.dp,
-                                color = if (focused) Color(0xFFFFE600) else if (active) White else Color.Transparent,
+                                color = if (focused || active) Color(0xFFFFE600) else Color.Transparent,
                                 shape = RoundedCornerShape(13.dp)
                             )
                             .background(
-                                color = if (focused) Color(0xFFFFE600) else if (active) Color(0xFF123F59) else Color.Transparent,
+                                color = if (focused || active) Color(0xFFFFE600) else Color.Transparent,
                                 shape = RoundedCornerShape(13.dp)
                             )
                             .clickable { section = item; selected = null; playingMovie = false }
@@ -560,11 +560,11 @@ fun MiIptvApp() {
                             .padding(vertical = 13.dp, horizontal = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(sectionIcon(item), null, tint = if (focused) Navy else if (active) Cyan else Muted, modifier = Modifier.size(if (active || focused) 29.dp else 27.dp))
+                        Icon(sectionIcon(item), null, tint = if (focused || active) Navy else Muted, modifier = Modifier.size(if (active || focused) 29.dp else 27.dp))
                         Spacer(Modifier.height(5.dp))
                         Text(
                             item.label,
-                            color = if (focused) Navy else if (active) White else Muted,
+                            color = if (focused || active) Navy else Muted,
                             fontSize = 12.sp,
                             fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 2,
