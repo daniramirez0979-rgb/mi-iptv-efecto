@@ -695,20 +695,20 @@ fun MiIptvApp() {
                             view.resizeMode = if (isFullscreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                             view.useController = true
                         }, modifier = if (!isFullscreen && !playingMovie && channels.isNotEmpty())
-                            Modifier.fillMaxHeight().fillMaxWidth(0.62f).align(Alignment.CenterStart)
+                            Modifier.fillMaxHeight().fillMaxWidth(0.68f).align(Alignment.CenterEnd)
                             else Modifier.fillMaxSize())
 
                         // Guía permanente al costado del video, estilo Xuper TV.
                         if (!isFullscreen && !playingMovie && channels.isNotEmpty()) {
                             val currentIndex = channels.indexOfFirst { it.url == selected?.url }
                             Column(
-                                modifier = Modifier.align(Alignment.CenterEnd)
-                                    .fillMaxHeight().fillMaxWidth(0.38f)
+                                modifier = Modifier.align(Alignment.CenterStart)
+                                    .fillMaxHeight().fillMaxWidth(0.32f)
                                     .background(Color(0xFF0A1B2A))
                                     .border(1.dp, Color(0xFF29445A))
                                     .padding(if (isTvLayout) 12.dp else 6.dp)
                             ) {
-                                Text("GUÍA DE CANALES", color = Cyan,
+                                Text("CANALES", color = White,
                                     fontSize = if (isTvLayout) 17.sp else 11.sp,
                                     fontWeight = FontWeight.ExtraBold, maxLines = 1)
                                 Text("${channels.size} disponibles", color = Muted,
@@ -738,11 +738,11 @@ fun MiIptvApp() {
                                         Row(
                                             modifier = Modifier.fillMaxWidth()
                                                 .background(
-                                                    if (active) Color(0xFF15516B) else if (focused) Color(0xFF203D54) else Color(0xFF10283A),
+                                                    if (active) Color(0xFF0865F5) else if (focused) Color(0xFF203D54) else Color(0xFF101F35),
                                                     RoundedCornerShape(7.dp)
                                                 )
                                                 .border(if (active || focused) 1.dp else 0.dp,
-                                                    if (active) Color(0xFFFFD54A) else Cyan, RoundedCornerShape(7.dp))
+                                                    if (active) Color(0xFF67B7FF) else Color(0xFF29445A), RoundedCornerShape(7.dp))
                                                 .onFocusChanged { state -> if (state.isFocused) previewChannel = channel }
                                                 .clickable {
                                                     previewChannel = channel
@@ -761,7 +761,7 @@ fun MiIptvApp() {
                                                 modifier = Modifier.width(if (isTvLayout) 28.dp else 20.dp))
                                             Column(Modifier.weight(1f)) {
                                                 Text(channel.name, color = White,
-                                                    fontSize = if (isTvLayout) 13.sp else 9.sp,
+                                                    fontSize = if (isTvLayout) 16.sp else 11.sp,
                                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                                     maxLines = 2)
                                                 Text(channel.group, color = Muted,
