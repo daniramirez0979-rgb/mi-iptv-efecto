@@ -190,6 +190,7 @@ fun MiIptvApp() {
     var customerPassword by remember { mutableStateOf("") }
     var rememberCustomerLogin by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    var notifiedUpdateCode by remember { mutableIntStateOf(0) }
     var updateInstalling by remember { mutableStateOf(false) }
     var showFullscreenChannels by remember { mutableStateOf(false) }
     var adConfig by remember { mutableStateOf(TvAdConfig()) }
@@ -276,14 +277,19 @@ fun MiIptvApp() {
     }
     LaunchedEffect(showAd) { if (showAd) { delay(adConfig.durationSeconds * 1000L); showAd = false } }
 
-    // Consulta silenciosa: el panel solo habilita el aviso cuando el administrador lo autoriza.
+    // Consulta periódica: también detecta una actualización autorizada mientras la app sigue abierta.
+    // No vuelve a mostrar el mismo aviso si el usuario eligió "Ahora no" durante esta sesión.
     LaunchedEffect(Unit) {
-        try {
-            val info = withContext(Dispatchers.IO) { fetchAuthorizedAppUpdate() }
-            if (info != null && info.first > BuildConfig.VERSION_CODE) {
-                updateDialog = Triple(info.second, info.third, info.fourth)
-            }
-        } catch (_: Exception) { /* sin aviso si no hay conexión */ }
+        while (true) {
+            try {
+                val info = withContext(Dispatchers.IO) { fetchAuthorizedAppUpdate() }
+                if (info != null && info.first > BuildConfig.VERSION_CODE && info.first > notifiedUpdateCode) {
+                    notifiedUpdateCode = info.first
+                    updateDialog = Triple(info.second, info.third, info.fourth)
+                }
+            } catch (_: Exception) { /* sin aviso si no hay conexión; reintentar */ }
+            delay(60_000L)
+        }
     }
 
     val httpFactory = remember {
@@ -322,7 +328,9 @@ fun MiIptvApp() {
     LaunchedEffect(authenticated, customerUsername, customerPassword) {
         if (authenticated && customerUsername.isNotBlank()) {
             while (true) {
-                delay(15_000)
+                // Mientras hay una transmisión activa, comprobar el bloqueo cada 5 segundos.
+                // En reposo se conserva el intervalo de 15 segundos para reducir consultas.
+                delay(if (selected != null) 5_000L else 15_000L)
                 try {
                     val refreshed = withContext(Dispatchers.IO) { customerLogin(customerUsername, customerPassword, installationDeviceId, deviceLabel) }
                     val updatedProfiles = refreshed.playlists.take(1).map { address ->
@@ -487,6 +495,7 @@ fun MiIptvApp() {
                                     updateInstalling = true
                                     try {
                                         val apk = withContext(Dispatchers.IO) { downloadUpdateApk(pending.third, context) }
+                                        verifyUpdateApkIdentity(apk, context)
                                         val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
                                         val installIntent = Intent(Intent.ACTION_VIEW).apply {
                                             setDataAndType(apkUri, "application/vnd.android.package-archive")
@@ -1671,4 +1680,27 @@ private fun downloadUpdateApk(url: String, context: android.content.Context): Fi
     }
 }
 
+private fun verifyUpdateApkIdentity(apk: File, context: android.content.Context) {
+    val packageManager = context.packageManager
+    val flags = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES else android.content.pm.PackageManager.GET_SIGNATURES
+    @Suppress("DEPRECATION")
+    val installed = packageManager.getPackageInfo(context.packageName, flags)
+    val candidate = packageManager.getPackageArchiveInfo(apk.absolutePath, flags) ?: error("El archivo descargado no es una APK válida.")
+    require(candidate.packageName == context.packageName) { "La actualización pertenece a otra aplicación. No se instaló nada." }
+    val installedSigners: Set<String>
+    val candidateSigners: Set<String>
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+        installedSigners = installed.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+        candidateSigners = candidate.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+    } else {
+        @Suppress("DEPRECATION")
+        installedSigners = installed.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
+        @Suppress("DEPRECATION")
+        candidateSigners = candidate.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
+    }
+    require(installedSigners.isNotEmpty() && installedSigners == candidateSigners) { "La firma digital no coincide con la aplicación instalada. No se instaló nada." }
+    val installedVersion = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) installed.longVersionCode else installed.versionCode.toLong()
+    val candidateVersion = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) candidate.longVersionCode else candidate.versionCode.toLong()
+    require(candidateVersion > installedVersion) { "La actualización no es más nueva que la versión instalada." }
+}
 private data class QuadUpdate(val first: Int, val second: String, val third: String, val fourth: String)

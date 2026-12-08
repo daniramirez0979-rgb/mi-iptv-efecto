@@ -1,0 +1,74 @@
+name: Validar cambios previos a Efecto TV 2.4
+
+on:
+  push:
+    branches: [preparar-efecto-tv-2-4]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Preparar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Restaurar la firma permanente
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -e
+          test -n "$ANDROID_DEBUG_KEYSTORE_BASE64" || { echo "Falta la firma permanente; no se valida ni publica."; exit 1; }
+          mkdir -p "$HOME/.android"
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+
+      - name: Preparar Android SDK
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar sin publicar
+        run: gradle --no-daemon assembleDebug
+
+      - name: Comprobar paquete, versión y firma
+        run: |
+          set -e
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          PACKAGE="$("$TOOLS/aapt" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          VERSION="$("$TOOLS/aapt" dump badging "$APK" | sed -n "s/.* versionName='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          CODE="$("$TOOLS/aapt" dump badging "$APK" | sed -n "s/.* versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          APK_CERT="$("$TOOLS/apksigner" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1 | tr 'A-F' 'a-f')"
+          KEY_CERT="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr 'A-F' 'a-f')"
+          echo "Package: $PACKAGE"
+          echo "Version: $VERSION ($CODE)"
+          echo "APK signer: $APK_CERT"
+          echo "Permanent signer: $KEY_CERT"
+          test "$PACKAGE" = "com.efectolimpio.miiptvefecto.nueva3"
+          test "$VERSION" = "2.3"
+          test "$CODE" = "548"
+          test -n "$KEY_CERT"
+          test "$APK_CERT" = "$KEY_CERT"
+
+      - name: Guardar APK de validación (no es una publicación)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Efecto-TV-pre-2.4-validacion
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
