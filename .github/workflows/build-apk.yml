@@ -3,7 +3,7 @@ name: Compilar Mi IPTV Efecto
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, ajustes-efecto-tv-2-4]
 
 permissions:
   contents: write
