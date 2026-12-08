@@ -10,7 +10,11 @@ create table if not exists public.tv_customers (
   active boolean not null default true,
   expires_at timestamptz not null,
   playlist_url text,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  device_id text,
+  device_label text,
+  device_registered_at timestamptz,
+  device_blocked_id text
 );
 create table if not exists public.tv_playlist_settings (
   id integer primary key check (id=1),
