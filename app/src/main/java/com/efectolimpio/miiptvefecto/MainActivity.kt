@@ -138,18 +138,16 @@ fun MiIptvApp() {
     // Si Android no puede abrir las preferencias cifradas (por ejemplo, una
     // clave dañada tras una actualización/restauración), no dejar que la app se cierre.
     // El respaldo local se usa solo para ajustes no sensibles; nunca guarda contraseñas.
-    var secureStorageAvailable by remember { mutableStateOf(true) }
-    val securePrefs = remember {
+    val (securePrefs, secureStorageAvailable) = remember {
         try {
             val masterKey = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
             EncryptedSharedPreferences.create(
                 context, "mi_iptv_efecto_secure", masterKey,
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
+            ) to true
         } catch (_: Exception) {
-            secureStorageAvailable = false
-            context.getSharedPreferences("mi_iptv_efecto_safe_fallback", android.content.Context.MODE_PRIVATE)
+            context.getSharedPreferences("mi_iptv_efecto_safe_fallback", android.content.Context.MODE_PRIVATE) to false
         }
     }
     val installationDeviceId = remember(securePrefs) {
