@@ -109,10 +109,10 @@ jobs:
           from pathlib import Path
           s = Path("app/build.gradle.kts").read_text()
           if 'versionCode = 558' not in s:
-              raise SystemExit("El versionCode debe ser 557 para esta publicación.")
+              raise SystemExit("El versionCode debe ser 558 para esta publicación.")
           if 'versionName = "2.10"' not in s:
-              raise SystemExit("La versión visible de la app no es 2.9; se cancela la publicación.")
-          print("Versión visible de APK: 2.9; versionCode: 557")
+              raise SystemExit("La versión visible de la app no es 2.10; se cancela la publicación.")
+          print("Versión visible de APK: 2.10; versionCode: 558")
           PY
 
       - name: Configurar firma permanente en Gradle
@@ -172,7 +172,7 @@ jobs:
           echo "Versión visible: $NEW_VERSION"
           echo "Certificado APK SHA-256: $NEW_CERT"
           echo "Certificado clave permanente SHA-256: $KEY_CERT"
-          if [ "$SIGNING_READY" = "true" ] && [ "$NEW_PACKAGE" = "com.efectolimpio.miiptvefecto.nueva3" ] && [ "$NEW_VERSION" = "2.9" ] && [ -n "$KEY_CERT" ] && [ "$NEW_CERT" = "$KEY_CERT" ]; then
+          if [ "$SIGNING_READY" = "true" ] && [ "$NEW_PACKAGE" = "com.efectolimpio.miiptvefecto.nueva3" ] && [ "$NEW_VERSION" = "2.10" ] && [ -n "$KEY_CERT" ] && [ "$NEW_CERT" = "$KEY_CERT" ]; then
             echo "UPDATE_COMPATIBLE=true" >> "$GITHUB_ENV"
             echo "Identidad y versión nueva verificadas."
           else
@@ -197,6 +197,6 @@ jobs:
           files: Efecto-TV-2.10.apk
           overwrite_files: true
           body: |
-            version_code=557
+            version_code=558
             Actualización de Efecto TV para celular y Android TV.
           make_latest: true
