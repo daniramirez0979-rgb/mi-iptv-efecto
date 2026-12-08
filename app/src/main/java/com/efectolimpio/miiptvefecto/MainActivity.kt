@@ -518,12 +518,13 @@ fun MiIptvApp() {
                 if (isFullscreen && !playingMovie && event.type == KeyEventType.KeyUp) {
                     val currentIndex = channels.indexOfFirst { it.url == selected?.url }
                     when (event.key) {
+                        // En Android TV, CH+ avanza al siguiente canal y CH- vuelve al anterior.
                         Key(android.view.KeyEvent.KEYCODE_CHANNEL_UP) -> {
-                            if (currentIndex > 0) selected = channels[currentIndex - 1]
+                            if (currentIndex >= 0 && currentIndex < channels.lastIndex) selected = channels[currentIndex + 1]
                             true
                         }
                         Key(android.view.KeyEvent.KEYCODE_CHANNEL_DOWN) -> {
-                            if (currentIndex >= 0 && currentIndex < channels.lastIndex) selected = channels[currentIndex + 1]
+                            if (currentIndex > 0) selected = channels[currentIndex - 1]
                             true
                         }
                         else -> false
