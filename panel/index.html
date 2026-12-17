@@ -16,13 +16,17 @@ const SUPABASE_ANON_KEY="sb_publishable_feT-R_JGExnqwyIrJgw4TQ_H3I0PVXS";
 let sb=null,session=null;
 const $=id=>document.getElementById(id);
 const rememberKey="efectotv_remember_access";
-const authStorage={getItem:key=>{try{return (localStorage.getItem(rememberKey)==="1"?localStorage:sessionStorage).getItem(key)}catch(e){return null}},setItem:(key,value)=>{try{(localStorage.getItem(rememberKey)==="1"?localStorage:sessionStorage).setItem(key,value)}catch(e){}},removeItem:key=>{try{localStorage.removeItem(key);sessionStorage.removeItem(key)}catch(e){}}};
+const authStorage={getItem:key=>{try{return (localStorage.getItem(rememberKey)==="1"?localStorage:sessionStorage).getItem(key)}catch(e){return null}},setItem:(key,value)=>{try{(localStorage.getItem(rememberKey)==="1"?localStorage:sessionStorage).setItem(key,value)}catch(e){console.warn("No se pudo guardar la sesión",e)}},removeItem:key=>{try{localStorage.removeItem(key);sessionStorage.removeItem(key)}catch(e){console.warn("No se pudo limpiar la sesión",e)}}};
 const msg=(id,s)=>$(id).textContent=s;
 async function init(){
- if(!SUPABASE_URL.startsWith("https://")||SUPABASE_ANON_KEY.length<30){msg("loginMsg","Falta conectar Supabase para habilitar el panel online.");$("loginBtn").disabled=true;return}
- $("rememberAccess").checked=localStorage.getItem(rememberKey)==="1";
- sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{storage:authStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
- const r=await sb.auth.getSession();session=r.data.session;if(session)showApp();
+ try{
+  if(!SUPABASE_URL.startsWith("https://")||SUPABASE_ANON_KEY.length<30){msg("loginMsg","Falta conectar Supabase para habilitar el panel online.");$("loginBtn").disabled=true;return}
+  const saved=localStorage.getItem(rememberKey);
+  if(saved===null){localStorage.setItem(rememberKey,"1");$("rememberAccess").checked=true}else{$("rememberAccess").checked=saved==="1"}
+  sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{storage:authStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  sb.auth.onAuthStateChange((_event,newSession)=>{session=newSession});
+  const r=await sb.auth.getSession();if(r.error)throw r.error;session=r.data.session;if(session)showApp();
+ }catch(e){msg("loginMsg","No se pudo recuperar la sesión: "+(e.message||"Error de almacenamiento o conexión"));}
 }
 function showApp(){$("login").classList.add("hidden");$("app").classList.remove("hidden");loadGlobal();loadUsers();loadAppUpdate();loadAd()}
 async function call(action,data={}){
