@@ -109,9 +109,9 @@ jobs:
           from pathlib import Path
           s = Path("app/build.gradle.kts").read_text()
           if 'versionCode = 562' not in s:
-              raise SystemExit("El versionCode debe ser 561 para esta publicación.")
+              raise SystemExit("El versionCode debe ser 562 para esta publicación.")
           if 'versionName = "2.14"' not in s:
-              raise SystemExit("La versión visible de la app no es 2.13; se cancela la publicación.")
+              raise SystemExit("La versión visible de la app no es 2.14; se cancela la publicación.")
           print("Versión visible de APK: 2.14; versionCode: 562")
           PY
 
@@ -172,7 +172,7 @@ jobs:
           echo "Versión visible: $NEW_VERSION"
           echo "Certificado APK SHA-256: $NEW_CERT"
           echo "Certificado clave permanente SHA-256: $KEY_CERT"
-          if [ "$SIGNING_READY" = "true" ] && [ "$NEW_PACKAGE" = "com.efectolimpio.miiptvefecto.nueva3" ] && [ "$NEW_VERSION" = "2.13" ] && [ -n "$KEY_CERT" ] && [ "$NEW_CERT" = "$KEY_CERT" ]; then
+          if [ "$SIGNING_READY" = "true" ] && [ "$NEW_PACKAGE" = "com.efectolimpio.miiptvefecto.nueva3" ] && [ "$NEW_VERSION" = "2.14" ] && [ -n "$KEY_CERT" ] && [ "$NEW_CERT" = "$KEY_CERT" ]; then
             echo "UPDATE_COMPATIBLE=true" >> "$GITHUB_ENV"
             echo "Identidad y versión nueva verificadas."
           else
