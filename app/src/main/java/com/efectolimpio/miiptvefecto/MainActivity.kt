@@ -1837,9 +1837,43 @@ private fun fetchTvAdConfig(): TvAdConfig {
     return try { val json=org.json.JSONObject(connection.inputStream.bufferedReader().use{it.readText()});val image=json.optString("image_url","");TvAdConfig(json.optBoolean("enabled",false)&&image.startsWith("https://"),image,json.optInt("initial_delay_minutes",3).coerceIn(1,1440),json.optInt("interval_minutes",30).coerceIn(5,1440),json.optInt("duration_seconds",8).coerceIn(3,30)) } finally { connection.disconnect() }
 }
 
+private fun fetchGithubAppUpdate(): QuadUpdate? {
+    val connection = (URL("https://api.github.com/repos/daniramirez0979-rgb/mi-iptv-efecto/releases/latest")
+        .openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 10000
+        readTimeout = 10000
+        setRequestProperty("Accept", "application/vnd.github+json")
+        setRequestProperty("User-Agent", "EFECTO-TV-Android")
+        setRequestProperty("Cache-Control", "no-cache")
+    }
+    return try {
+        if (connection.responseCode !in 200..299) return null
+        val json = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) return null
+        val body = json.optString("body", "")
+        val versionCode = Regex("""(?m)^version_code=(\\d+)\\s*$""")
+            .find(body)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        val assets = json.optJSONArray("assets") ?: return null
+        var apkUrl = ""
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            if (asset.optString("name").endsWith(".apk", true)) {
+                apkUrl = asset.optString("browser_download_url")
+                break
+            }
+        }
+        if (versionCode <= BuildConfig.VERSION_CODE || !apkUrl.startsWith("https://")) return null
+        QuadUpdate(versionCode, json.optString("name", "Efecto TV"), "Actualización disponible desde el servidor alternativo.", apkUrl)
+    } catch (_: Exception) {
+        null
+    } finally {
+        connection.disconnect()
+    }
+}
+
 private fun fetchAuthorizedAppUpdate(): QuadUpdate? {
-    // La autorización y la versión vigente se leen SIEMPRE del panel de Supabase.
-    // GitHub solo aloja el APK; no debe poder activar una actualización por fuera del panel.
+    // Supabase sigue siendo la autoridad principal. GitHub solo se consulta si Supabase no responde.
     val connection = (URL("https://zumorvkalqehzztvosce.supabase.co/functions/v1/app-update-check")
         .openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
@@ -1851,9 +1885,9 @@ private fun fetchAuthorizedAppUpdate(): QuadUpdate? {
         setRequestProperty("User-Agent", "Efecto-TV-Android")
     }
     return try {
-        if (connection.responseCode !in 200..299) return null
+        if (connection.responseCode !in 200..299) return fetchGithubAppUpdate()
         val json = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        // Si el panel no autoriza, no mostrar ningún aviso aunque exista un APK en GitHub.
+        // Si el administrador deshabilitó las actualizaciones, respetar esa decisión: no usar fallback.
         if (!json.optBoolean("authorized", false)) return null
         val versionCode = json.optInt("version_code", 0)
         val versionName = json.optString("version_name", "Efecto TV")
@@ -1862,8 +1896,8 @@ private fun fetchAuthorizedAppUpdate(): QuadUpdate? {
         if (versionCode <= BuildConfig.VERSION_CODE || !apkUrl.startsWith("https://")) null
         else QuadUpdate(versionCode, versionName, message, apkUrl)
     } catch (_: Exception) {
-        // Si el panel no responde, reintenta en la siguiente consulta; no activa fuentes alternativas.
-        null
+        // Si falla DNS, TLS o la conexión de Supabase, buscar la publicación OTA en GitHub.
+        fetchGithubAppUpdate()
     } finally {
         connection.disconnect()
     }
