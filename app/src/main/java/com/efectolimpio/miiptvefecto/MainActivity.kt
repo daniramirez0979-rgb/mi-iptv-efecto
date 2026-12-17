@@ -93,30 +93,25 @@ private val Muted = Color(0xFF9BB2C2)
  */
 private object ResilientHttp {
     private val dohDns: Dns by lazy {
-        val bootstrapDns = Dns { hostname ->
-            if (hostname.equals("cloudflare-dns.com", ignoreCase = true)) {
-                listOf(
-                    InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1)),
-                    InetAddress.getByAddress(byteArrayOf(1, 0, 0, 1))
-                )
-            } else {
-                Dns.SYSTEM.lookup(hostname)
-            }
-        }
         DnsOverHttps.Builder()
             .client(OkHttpClient())
             .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
-            .bootstrapDns(bootstrapDns)
+            .bootstrapDnsHosts(
+                InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1)),
+                InetAddress.getByAddress(byteArrayOf(1, 0, 0, 1))
+            )
             .build()
     }
 
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .dns(Dns { hostname ->
-                try {
-                    Dns.SYSTEM.lookup(hostname)
-                } catch (_: UnknownHostException) {
-                    dohDns.lookup(hostname)
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    return try {
+                        Dns.SYSTEM.lookup(hostname)
+                    } catch (_: UnknownHostException) {
+                        dohDns.lookup(hostname)
+                    }
                 }
             })
             .connectTimeout(20, TimeUnit.SECONDS)
