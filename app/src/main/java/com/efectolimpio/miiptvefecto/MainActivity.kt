@@ -69,6 +69,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.dnsoverhttps.DnsOverHttps
+import java.net.InetAddress
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
 
 private val Navy = Color(0xFF071827)
 private val Panel = Color(0xFF102A40)
@@ -76,6 +86,62 @@ private val Panel2 = Color(0xFF15364F)
 private val Cyan = Color(0xFF27C4D9)
 private val White = Color(0xFFF4F8FB)
 private val Muted = Color(0xFF9BB2C2)
+
+/**
+ * Usa el DNS normal del dispositivo y, si falla, consulta Cloudflare mediante
+ * DNS-over-HTTPS. Las conexiones HTTPS mantienen la validación TLS habitual.
+ */
+private object ResilientHttp {
+    private val dohDns: Dns by lazy {
+        val bootstrapDns = Dns { hostname ->
+            if (hostname.equals("cloudflare-dns.com", ignoreCase = true)) {
+                listOf(
+                    InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1)),
+                    InetAddress.getByAddress(byteArrayOf(1, 0, 0, 1))
+                )
+            } else {
+                Dns.SYSTEM.lookup(hostname)
+            }
+        }
+        DnsOverHttps.Builder()
+            .client(OkHttpClient())
+            .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
+            .bootstrapDns(bootstrapDns)
+            .build()
+    }
+
+    val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .dns(Dns { hostname ->
+                try {
+                    Dns.SYSTEM.lookup(hostname)
+                } catch (_: UnknownHostException) {
+                    dohDns.lookup(hostname)
+                }
+            })
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(35, TimeUnit.SECONDS)
+            .build()
+    }
+
+    fun request(
+        url: String,
+        method: String = "GET",
+        body: String? = null,
+        headers: Map<String, String> = emptyMap()
+    ): Pair<Int, String> {
+        val builder = Request.Builder().url(url)
+        headers.forEach { (name, value) -> builder.header(name, value) }
+        val request = if (method == "POST") {
+            builder.post((body ?: "").toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        } else {
+            builder.get().build()
+        }
+        return client.newCall(request).execute().use { response ->
+            response.code to (response.body?.string() ?: "")
+        }
+    }
+}
 
 private fun safePrefString(prefs: SharedPreferences, key: String, fallback: String = ""): String =
     try { prefs.getString(key, fallback) ?: fallback } catch (_: Exception) { fallback }
@@ -1417,58 +1483,40 @@ private fun customerCatalog(username: String, password: String, action: String, 
     require(action == "get_vod_streams" || action == "get_series") { "Catálogo inválido." }
     val endpoint = "https://zumorvkalqehzztvosce.supabase.co/functions/v1/customer-catalog"
     val apiKey = "sb_publishable_feT-R_JGExnqwyIrJgw4TQ_H3I0PVXS"
-    val connection = URL(endpoint).openConnection() as HttpURLConnection
-    connection.requestMethod = "POST"
-    connection.connectTimeout = 20000
-    connection.readTimeout = 35000
-    connection.doOutput = true
-    connection.setRequestProperty("Content-Type", "application/json")
-    connection.setRequestProperty("apikey", apiKey)
-    connection.setRequestProperty("Accept", "application/json")
     val body = org.json.JSONObject().put("username", username).put("password", password)
         .put("action", action).put("device_id", deviceId).put("device_label", deviceLabel).toString()
-    return try {
-        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-        val code = connection.responseCode
-        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-        val response = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        if (code !in 200..299) {
-            val message = try { org.json.JSONObject(response).optString("error") } catch (_: Exception) { "" }
-            throw IllegalStateException(message.ifBlank { "No se pudo cargar el catálogo ($code)." })
-        }
-        response
-    } finally { connection.disconnect() }
+    val (code, response) = ResilientHttp.request(endpoint, "POST", body, mapOf(
+        "Content-Type" to "application/json",
+        "apikey" to apiKey,
+        "Accept" to "application/json"
+    ))
+    if (code !in 200..299) {
+        val message = try { org.json.JSONObject(response).optString("error") } catch (_: Exception) { "" }
+        throw IllegalStateException(message.ifBlank { "No se pudo cargar el catálogo ($code)." })
+    }
+    return response
 }
 
 private fun customerLogin(username: String, password: String, deviceId: String, deviceLabel: String): CustomerSession {
     val endpoint = "https://zumorvkalqehzztvosce.supabase.co/functions/v1/customer-auth"
     val apiKey = "sb_publishable_feT-R_JGExnqwyIrJgw4TQ_H3I0PVXS"
-    val connection = URL(endpoint).openConnection() as HttpURLConnection
-    connection.requestMethod = "POST"
-    connection.connectTimeout = 20000
-    connection.readTimeout = 30000
-    connection.doOutput = true
-    connection.setRequestProperty("Content-Type", "application/json")
-    connection.setRequestProperty("apikey", apiKey)
-    connection.setRequestProperty("Accept", "application/json")
     val body = org.json.JSONObject().put("username", username).put("password", password)
         .put("device_id", deviceId).put("device_label", deviceLabel).toString()
-    return try {
-        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-        val code = connection.responseCode
-        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-        val response = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val json = org.json.JSONObject(response)
-        if (code !in 200..299 || !json.optBoolean("ok")) {
-            throw CustomerAuthException(code, json.optString("error").ifBlank { "Usuario o contraseña incorrectos." })
-        }
-        val array = json.optJSONArray("playlists") ?: org.json.JSONArray()
-        val urls = (0 until array.length()).mapNotNull { i ->
-            array.optString(i).takeIf { it.startsWith("http://") || it.startsWith("https://") }
-        }
-        require(urls.isNotEmpty()) { "No hay listas disponibles para tu cuenta." }
-        CustomerSession(urls, json.optString("expires_at"))
-    } finally { connection.disconnect() }
+    val (code, response) = ResilientHttp.request(endpoint, "POST", body, mapOf(
+        "Content-Type" to "application/json",
+        "apikey" to apiKey,
+        "Accept" to "application/json"
+    ))
+    val json = org.json.JSONObject(response)
+    if (code !in 200..299 || !json.optBoolean("ok")) {
+        throw CustomerAuthException(code, json.optString("error").ifBlank { "Usuario o contraseña incorrectos." })
+    }
+    val array = json.optJSONArray("playlists") ?: org.json.JSONArray()
+    val urls = (0 until array.length()).mapNotNull { i ->
+        array.optString(i).takeIf { it.startsWith("http://") || it.startsWith("https://") }
+    }
+    require(urls.isNotEmpty()) { "No hay listas disponibles para tu cuenta." }
+    return CustomerSession(urls, json.optString("expires_at"))
 }
 
 @Composable private fun LoginScreen(
@@ -1833,23 +1881,34 @@ private fun checkLatestAppRelease(): Pair<Int, String>? {
 
 private data class TvAdConfig(val enabled:Boolean=false,val imageUrl:String="",val initialDelayMinutes:Int=3,val intervalMinutes:Int=30,val durationSeconds:Int=8)
 private fun fetchTvAdConfig(): TvAdConfig {
-    val connection=(URL("https://zumorvkalqehzztvosce.supabase.co/functions/v1/tv-advertisement").openConnection() as HttpURLConnection).apply { requestMethod="GET";connectTimeout=8000;readTimeout=8000;setRequestProperty("apikey","sb_publishable_feT-R_JGExnqwyIrJgw4TQ_H3I0PVXS") }
-    return try { val json=org.json.JSONObject(connection.inputStream.bufferedReader().use{it.readText()});val image=json.optString("image_url","");TvAdConfig(json.optBoolean("enabled",false)&&image.startsWith("https://"),image,json.optInt("initial_delay_minutes",3).coerceIn(1,1440),json.optInt("interval_minutes",30).coerceIn(5,1440),json.optInt("duration_seconds",8).coerceIn(3,30)) } finally { connection.disconnect() }
+    val (code, response) = ResilientHttp.request(
+        "https://zumorvkalqehzztvosce.supabase.co/functions/v1/tv-advertisement",
+        headers = mapOf("apikey" to "sb_publishable_feT-R_JGExnqwyIrJgw4TQ_H3I0PVXS")
+    )
+    if (code !in 200..299) error("No se pudo consultar la publicidad (HTTP $code).")
+    val json = org.json.JSONObject(response)
+    val image = json.optString("image_url", "")
+    return TvAdConfig(
+        json.optBoolean("enabled", false) && image.startsWith("https://"),
+        image,
+        json.optInt("initial_delay_minutes", 3).coerceIn(1, 1440),
+        json.optInt("interval_minutes", 30).coerceIn(5, 1440),
+        json.optInt("duration_seconds", 8).coerceIn(3, 30)
+    )
 }
 
 private fun fetchGithubAppUpdate(): QuadUpdate? {
-    val connection = (URL("https://api.github.com/repos/daniramirez0979-rgb/mi-iptv-efecto/releases/latest")
-        .openConnection() as HttpURLConnection).apply {
-        requestMethod = "GET"
-        connectTimeout = 10000
-        readTimeout = 10000
-        setRequestProperty("Accept", "application/vnd.github+json")
-        setRequestProperty("User-Agent", "EFECTO-TV-Android")
-        setRequestProperty("Cache-Control", "no-cache")
-    }
     return try {
-        if (connection.responseCode !in 200..299) return null
-        val json = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        val (code, response) = ResilientHttp.request(
+            "https://api.github.com/repos/daniramirez0979-rgb/mi-iptv-efecto/releases/latest",
+            headers = mapOf(
+                "Accept" to "application/vnd.github+json",
+                "User-Agent" to "EFECTO-TV-Android",
+                "Cache-Control" to "no-cache"
+            )
+        )
+        if (code !in 200..299) return null
+        val json = org.json.JSONObject(response)
         if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) return null
         val body = json.optString("body", "")
         val versionCode = Regex("""(?m)^version_code=(\d+)\s*$""")
@@ -1867,27 +1926,22 @@ private fun fetchGithubAppUpdate(): QuadUpdate? {
         QuadUpdate(versionCode, json.optString("name", "Efecto TV"), "Actualización disponible desde el servidor alternativo.", apkUrl)
     } catch (_: Exception) {
         null
-    } finally {
-        connection.disconnect()
     }
 }
 
 private fun fetchAuthorizedAppUpdate(): QuadUpdate? {
-    // Supabase sigue siendo la autoridad principal. GitHub solo se consulta si Supabase no responde.
-    val connection = (URL("https://zumorvkalqehzztvosce.supabase.co/functions/v1/app-update-check")
-        .openConnection() as HttpURLConnection).apply {
-        requestMethod = "GET"
-        connectTimeout = 10000
-        readTimeout = 10000
-        setRequestProperty("apikey", "sb_publishable_feT-R_JGExnqwyIrJgw4TQ_H3I0PVXS")
-        setRequestProperty("Cache-Control", "no-cache")
-        setRequestProperty("Pragma", "no-cache")
-        setRequestProperty("User-Agent", "Efecto-TV-Android")
-    }
     return try {
-        if (connection.responseCode !in 200..299) return fetchGithubAppUpdate()
-        val json = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        // Si el administrador deshabilitó las actualizaciones, respetar esa decisión: no usar fallback.
+        val (code, response) = ResilientHttp.request(
+            "https://zumorvkalqehzztvosce.supabase.co/functions/v1/app-update-check",
+            headers = mapOf(
+                "apikey" to "sb_publishable_feT-R_JGExnqwyIrJgw4TQ_H3I0PVXS",
+                "Cache-Control" to "no-cache",
+                "Pragma" to "no-cache",
+                "User-Agent" to "Efecto-TV-Android"
+            )
+        )
+        if (code !in 200..299) return fetchGithubAppUpdate()
+        val json = org.json.JSONObject(response)
         if (!json.optBoolean("authorized", false)) return null
         val versionCode = json.optInt("version_code", 0)
         val versionName = json.optString("version_name", "Efecto TV")
@@ -1896,40 +1950,36 @@ private fun fetchAuthorizedAppUpdate(): QuadUpdate? {
         if (versionCode <= BuildConfig.VERSION_CODE || !apkUrl.startsWith("https://")) null
         else QuadUpdate(versionCode, versionName, message, apkUrl)
     } catch (_: Exception) {
-        // Si falla DNS, TLS o la conexión de Supabase, buscar la publicación OTA en GitHub.
         fetchGithubAppUpdate()
-    } finally {
-        connection.disconnect()
     }
 }
+
 private fun downloadUpdateApk(url: String, context: android.content.Context): File {
     require(url.startsWith("https://", ignoreCase = true)) { "El enlace de actualización no es seguro." }
     val directory = File(context.cacheDir, "updates").apply { mkdirs() }
     val partial = File(directory, "efecto-tv-update.apk.part")
     val destination = File(directory, "efecto-tv-update.apk")
-    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 15000
-        readTimeout = 30000
-        instanceFollowRedirects = true
-        setRequestProperty("User-Agent", "EFECTO-TV-Android")
-    }
     try {
-        if (connection.responseCode !in 200..299) error("El servidor respondió ${connection.responseCode}.")
-        if (!connection.url.protocol.equals("https", true)) error("La descarga dejó de usar HTTPS.")
-        val maxBytes = 250L * 1024L * 1024L
-        if (connection.contentLengthLong > maxBytes) error("La APK supera el tamaño permitido.")
-        connection.inputStream.use { input ->
-            FileOutputStream(partial).use { output ->
-                val buffer = ByteArray(8192)
-                var total = 0L
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    if (total > maxBytes) error("La APK supera el tamaño permitido.")
-                    output.write(buffer, 0, count)
+        val request = Request.Builder().url(url).header("User-Agent", "EFECTO-TV-Android").build()
+        ResilientHttp.client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("El servidor respondió ${response.code}.")
+            if (!response.request.url.isHttps) error("La descarga dejó de usar HTTPS.")
+            val body = response.body ?: error("El servidor no entregó el archivo.")
+            val maxBytes = 250L * 1024L * 1024L
+            if (body.contentLength() > maxBytes) error("La APK supera el tamaño permitido.")
+            body.byteStream().use { input ->
+                FileOutputStream(partial).use { output ->
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > maxBytes) error("La APK supera el tamaño permitido.")
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
                 }
-                output.fd.sync()
             }
         }
         if (!partial.isFile || partial.length() < 1024L) error("El archivo descargado está incompleto.")
@@ -1937,7 +1987,6 @@ private fun downloadUpdateApk(url: String, context: android.content.Context): Fi
         if (!partial.renameTo(destination)) error("No se pudo preparar el instalador.")
         return destination
     } finally {
-        connection.disconnect()
         if (partial.exists()) partial.delete()
     }
 }
