@@ -108,11 +108,11 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           s = Path("app/build.gradle.kts").read_text()
-          if 'versionCode = 561' not in s:
+          if 'versionCode = 562' not in s:
               raise SystemExit("El versionCode debe ser 561 para esta publicación.")
-          if 'versionName = "2.13"' not in s:
+          if 'versionName = "2.14"' not in s:
               raise SystemExit("La versión visible de la app no es 2.13; se cancela la publicación.")
-          print("Versión visible de APK: 2.13; versionCode: 561")
+          print("Versión visible de APK: 2.14; versionCode: 562")
           PY
 
       - name: Configurar firma permanente en Gradle
@@ -156,17 +156,17 @@ jobs:
         run: |
           APK_PATH="$(find . -type f -path "*/app/build/outputs/apk/debug/app-debug.apk" | head -n 1)"
           test -n "$APK_PATH"
-          cp "$APK_PATH" Efecto-TV-2.13.apk
-          test -s Efecto-TV-2.13.apk
+          cp "$APK_PATH" Efecto-TV-2.14.apk
+          test -s Efecto-TV-2.14.apk
 
       - name: Verificar identidad de la nueva aplicación
         id: compatibility
         run: |
           set -e
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
-          NEW_PACKAGE="$("$BUILD_TOOLS/aapt" dump badging Efecto-TV-2.13.apk | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
-          NEW_VERSION="$("$BUILD_TOOLS/aapt" dump badging Efecto-TV-2.13.apk | sed -n "s/.* versionName='\\([^']*\\)'.*/\\1/p" | head -n1)"
-          NEW_CERT="$("$BUILD_TOOLS/apksigner" verify --print-certs Efecto-TV-2.13.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1 | tr 'A-F' 'a-f')"
+          NEW_PACKAGE="$("$BUILD_TOOLS/aapt" dump badging Efecto-TV-2.14.apk | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          NEW_VERSION="$("$BUILD_TOOLS/aapt" dump badging Efecto-TV-2.14.apk | sed -n "s/.* versionName='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          NEW_CERT="$("$BUILD_TOOLS/apksigner" verify --print-certs Efecto-TV-2.14.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1 | tr 'A-F' 'a-f')"
           KEY_CERT="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr 'A-F' 'a-f')"
           echo "Paquete: $NEW_PACKAGE"
           echo "Versión visible: $NEW_VERSION"
@@ -185,18 +185,18 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Efecto-TV-2.13
-          path: Efecto-TV-2.13.apk
+          path: Efecto-TV-2.14.apk
           if-no-files-found: error
 
       - name: Publicar nueva instalación estable de Efecto TV
         if: env.SIGNING_READY == 'true' && env.UPDATE_COMPATIBLE == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: efecto-tv-2.13
-          name: EFECTO TV 2.13
-          files: Efecto-TV-2.13.apk
+          tag_name: efecto-tv-2.14
+          name: EFECTO TV 2.14
+          files: Efecto-TV-2.14.apk
           overwrite_files: true
           body: |
-            version_code=561
+            version_code=562
             Actualización de Efecto TV para celular y Android TV.
           make_latest: true
