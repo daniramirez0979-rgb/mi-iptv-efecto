@@ -1852,7 +1852,7 @@ private fun fetchGithubAppUpdate(): QuadUpdate? {
         val json = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
         if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) return null
         val body = json.optString("body", "")
-        val versionCode = Regex("""(?m)^version_code=(\\d+)\\s*$""")
+        val versionCode = Regex("""(?m)^version_code=(\d+)\s*$""")
             .find(body)?.groupValues?.get(1)?.toIntOrNull() ?: return null
         val assets = json.optJSONArray("assets") ?: return null
         var apkUrl = ""
