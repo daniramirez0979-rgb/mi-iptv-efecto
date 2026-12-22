@@ -105,7 +105,7 @@
       const items=await loadItems(),box=document.getElementById('whItems');
       box.innerHTML=items.length?items.map(itemCard).join(''):'<p class="muted">Todavía no hay productos. Tocá “Agregar producto” para comenzar.</p>';
       document.getElementById('whAdd').onclick=()=>editor(null);
-      document.getElementById('whPublic').onclick=()=>window.open(CATALOG_URL,'_blank','noopener');
+      document.getElementById('whPublic').onclick=()=>{location.href=CATALOG_URL};
       document.getElementById('whPdf').onclick=async()=>{const b=document.getElementById('whPdf'),m=document.getElementById('whMsg');b.disabled=true;m.textContent='Preparando PDF…';try{await sharePdf(items.filter(x=>x.active),m)}catch(e){m.textContent='No se pudo generar el PDF: '+(e.message||e)}finally{b.disabled=false}};
       document.getElementById('whCopy').onclick=async()=>{try{await navigator.clipboard.writeText(new URL(CATALOG_URL,location.href).href);document.getElementById('whMsg').textContent='Enlace copiado.'}catch(_){document.getElementById('whUrl').select();document.execCommand('copy');document.getElementById('whMsg').textContent='Enlace copiado.'}};
       box.onclick=async e=>{
