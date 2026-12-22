@@ -29,7 +29,7 @@ jobs:
           from pathlib import Path
           import re
           html = Path("efecto-limpio/catalogo-mayorista.html").read_text(encoding="utf-8")
-          scripts = [s for s in re.findall(r"<script(?:\\s[^>]*)?>(.*?)</script>", html, re.S | re.I) if s.strip()]
+          scripts = [s for s in re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.S | re.I) if s.strip()]
           if len(scripts) != 1:
               raise SystemExit(f"Se esperaba un script inline; encontrados: {len(scripts)}")
           Path("/tmp/catalogo-mayorista-inline.js").write_text(scripts[0], encoding="utf-8")
