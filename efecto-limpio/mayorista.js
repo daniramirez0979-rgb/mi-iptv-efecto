@@ -16,11 +16,11 @@
     return data || [];
   }
   function itemCard(p) {
-    const image=p.image_url ? '<img src="'+safe(p.image_url)+'" alt="" style="width:76px;height:76px;object-fit:contain;background:#fff;border-radius:12px;border:1px solid #d8eaf3">' :
-      '<div style="width:76px;height:76px;border-radius:12px;background:linear-gradient(145deg,#fff,'+safe(palette(p.color))+');display:grid;place-items:center;font-size:28px">🧴</div>';
-    return '<article style="display:flex;gap:12px;align-items:center;padding:12px;border:1px solid #c9e7f6;border-radius:14px;background:#f7fcff">'+image+
-      '<div style="flex:1;min-width:0"><b>'+safe(p.name)+'</b><div class="muted">'+safe(p.presentation)+' · '+safe(p.description||'')+'</div><div style="font-size:19px;font-weight:900;color:#075985;margin-top:4px">'+fmt(p.price)+'</div><div style="display:flex;align-items:center;gap:6px;margin-top:5px"><span style="width:13px;height:13px;border-radius:50%;background:'+safe(palette(p.color))+';border:1px solid #789"></span><small class="muted">'+(p.active?'Visible en catálogo':'Oculto del catálogo')+'</small></div></div>'+
-      '<div style="display:grid;gap:6px"><button type="button" data-edit="'+safe(p.id)+'">Editar</button><button type="button" class="secondary" data-toggle="'+safe(p.id)+'">'+(p.active?'Ocultar':'Mostrar')+'</button><button type="button" class="danger" data-delete="'+safe(p.id)+'">Eliminar</button></div></article>';
+    const image=p.image_url ? '<img src="'+safe(p.image_url)+'" alt="" style="width:100%;height:170px;object-fit:contain;background:linear-gradient(145deg,#f7fcff,#e6f5fc);border-radius:13px;border:1px solid #d8eaf3">' :
+      '<div style="height:170px;border-radius:13px;background:linear-gradient(145deg,#f7fcff,'+safe(palette(p.color))+');display:grid;place-items:center;font-size:64px">🧴</div>';
+    return '<article style="display:flex;flex-direction:column;gap:9px;padding:12px;border:1px solid #b8e3f5;border-radius:17px;background:linear-gradient(145deg,#fff,#f3fbff);box-shadow:0 7px 18px #07598518;min-width:0">'+
+      image+'<div style="flex:1;min-width:0"><b style="font-size:16px;color:#074b80">'+safe(p.name)+'</b><div class="muted" style="font-weight:800;text-transform:uppercase;margin-top:3px">'+safe(p.presentation)+'</div><div style="font-size:23px;font-weight:950;color:#063f78;background:#ffdf22;border-radius:10px;text-align:center;padding:7px;margin-top:8px">'+fmt(p.price)+'</div><div style="display:flex;align-items:center;gap:6px;margin-top:7px"><span style="width:13px;height:13px;border-radius:50%;background:'+safe(palette(p.color))+';border:1px solid #789"></span><small class="muted">'+(p.active?'Visible en catálogo':'Oculto del catálogo')+'</small></div></div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-edit="'+safe(p.id)+'">Editar</button><button type="button" class="secondary" data-toggle="'+safe(p.id)+'">'+(p.active?'Ocultar':'Mostrar')+'</button><button type="button" class="danger" data-delete="'+safe(p.id)+'">Eliminar</button></div></article>';
   }
   function editor(item) {
     const editing=!!item;
