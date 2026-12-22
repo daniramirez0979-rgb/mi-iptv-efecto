@@ -19,7 +19,7 @@
       '<div style="width:76px;height:76px;border-radius:12px;background:linear-gradient(145deg,#fff,'+safe(palette(p.color))+');display:grid;place-items:center;font-size:28px">🧴</div>';
     return '<article style="display:flex;gap:12px;align-items:center;padding:12px;border:1px solid #c9e7f6;border-radius:14px;background:#f7fcff">'+image+
       '<div style="flex:1;min-width:0"><b>'+safe(p.name)+'</b><div class="muted">'+safe(p.presentation)+' · '+safe(p.description||'')+'</div><div style="font-size:19px;font-weight:900;color:#075985;margin-top:4px">'+fmt(p.price)+'</div><div style="display:flex;align-items:center;gap:6px;margin-top:5px"><span style="width:13px;height:13px;border-radius:50%;background:'+safe(palette(p.color))+';border:1px solid #789"></span><small class="muted">'+(p.active?'Visible en catálogo':'Oculto del catálogo')+'</small></div></div>'+
-      '<div style="display:grid;gap:6px"><button type="button" data-edit="'+safe(p.id)+'">Editar</button><button type="button" class="secondary" data-toggle="'+safe(p.id)+'">'+(p.active?'Ocultar':'Mostrar')+'</button></div></article>';
+      '<div style="display:grid;gap:6px"><button type="button" data-edit="'+safe(p.id)+'">Editar</button><button type="button" class="secondary" data-toggle="'+safe(p.id)+'">'+(p.active?'Ocultar':'Mostrar')+'</button><button type="button" class="danger" data-delete="'+safe(p.id)+'">Eliminar</button></div></article>';
   }
   function editor(item) {
     const editing=!!item;
@@ -109,16 +109,21 @@
       document.getElementById('whPdf').onclick=async()=>{const b=document.getElementById('whPdf'),m=document.getElementById('whMsg');b.disabled=true;m.textContent='Preparando PDF…';try{await sharePdf(items.filter(x=>x.active),m)}catch(e){m.textContent='No se pudo generar el PDF: '+(e.message||e)}finally{b.disabled=false}};
       document.getElementById('whCopy').onclick=async()=>{try{await navigator.clipboard.writeText(new URL(CATALOG_URL,location.href).href);document.getElementById('whMsg').textContent='Enlace copiado.'}catch(_){document.getElementById('whUrl').select();document.execCommand('copy');document.getElementById('whMsg').textContent='Enlace copiado.'}};
       box.onclick=async e=>{
-        const edit=e.target.closest('[data-edit]'),toggle=e.target.closest('[data-toggle]');
+        const edit=e.target.closest('[data-edit]'),toggle=e.target.closest('[data-toggle]'),del=e.target.closest('[data-delete]');
         if(edit){editor(items.find(x=>x.id===edit.dataset.edit));return}
-        if(toggle){const p=items.find(x=>x.id===toggle.dataset.toggle);if(!p)return;toggle.disabled=true;const {error}=await db.from('wholesale_catalog_items').update({active:!p.active,updated_at:new Date().toISOString()}).eq('id',p.id);if(error){alert('No se pudo actualizar: '+error.message);toggle.disabled=false;return}await window.wholesalePanel()}
+        if(toggle){const p=items.find(x=>x.id===toggle.dataset.toggle);if(!p)return;toggle.disabled=true;const {error}=await db.from('wholesale_catalog_items').update({active:!p.active,updated_at:new Date().toISOString()}).eq('id',p.id);if(error){alert('No se pudo actualizar: '+error.message);toggle.disabled=false;return}await window.wholesalePanel();return}
+        if(del){const p=items.find(x=>x.id===del.dataset.delete);if(!p||!confirm('¿Eliminar definitivamente "'+p.name+'"? Esta acción no se puede deshacer.'))return;del.disabled=true;try{if(p.image_url){const marker='/storage/v1/object/public/'+BUCKET+'/';const at=p.image_url.indexOf(marker);if(at>=0){const path=p.image_url.slice(at+marker.length).split('?')[0];const {error:photoError}=await db.storage.from(BUCKET).remove([path]);if(photoError)throw photoError}}const {error}=await db.from('wholesale_catalog_items').delete().eq('id',p.id);if(error)throw error;await window.wholesalePanel()}catch(err){alert('No se pudo eliminar: '+(err.message||err));del.disabled=false}}
       };
     }catch(err){document.getElementById('whItems').innerHTML='<p class="notice">No se pudo cargar el catálogo mayorista: '+safe(err.message||err)+'</p>'}
   };
-  const nav=document.getElementById('nav');
-  if(nav&&!nav.querySelector('[data-tab="wholesale"]')){
-    const btn=document.createElement('button');btn.type='button';btn.dataset.tab='wholesale';btn.textContent='Mayorista · 20 L';
+  function attachWholesaleTab(){
+    const nav=document.getElementById('nav');
+    if(!nav||nav.querySelector('[data-tab="wholesale"]'))return;
+    const btn=document.createElement('button');btn.type='button';btn.dataset.tab='wholesale';btn.textContent='Mayorista · A granel';
     btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();window.wholesalePanel()});
     nav.appendChild(btn);
   }
+  attachWholesaleTab();
+  const navObserver=new MutationObserver(attachWholesaleTab);
+  navObserver.observe(document.documentElement,{childList:true,subtree:true});
 })();
