@@ -16,11 +16,11 @@
     return data || [];
   }
   function itemCard(p) {
-    const image=p.image_url ? '<img src="'+safe(p.image_url)+'" alt="" style="width:100%;height:170px;object-fit:contain;background:linear-gradient(145deg,#f7fcff,#e6f5fc);border-radius:13px;border:1px solid #d8eaf3">' :
-      '<div style="height:170px;border-radius:13px;background:linear-gradient(145deg,#f7fcff,'+safe(palette(p.color))+');display:grid;place-items:center;font-size:64px">🧴</div>';
-    return '<article style="display:flex;flex-direction:column;gap:9px;padding:12px;border:1px solid #b8e3f5;border-radius:17px;background:linear-gradient(145deg,#fff,#f3fbff);box-shadow:0 7px 18px #07598518;min-width:0">'+
-      image+'<div style="flex:1;min-width:0"><b style="font-size:16px;color:#074b80">'+safe(p.name)+'</b><div class="muted" style="font-weight:800;text-transform:uppercase;margin-top:3px">'+safe(p.presentation)+'</div><div style="font-size:23px;font-weight:950;color:#063f78;background:#ffdf22;border-radius:10px;text-align:center;padding:7px;margin-top:8px">'+fmt(p.price)+'</div><div style="display:flex;align-items:center;gap:6px;margin-top:7px"><span style="width:13px;height:13px;border-radius:50%;background:'+safe(palette(p.color))+';border:1px solid #789"></span><small class="muted">'+(p.active?'Visible en catálogo':'Oculto del catálogo')+'</small></div></div>'+
-      '<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-edit="'+safe(p.id)+'">Editar</button><button type="button" class="secondary" data-toggle="'+safe(p.id)+'">'+(p.active?'Ocultar':'Mostrar')+'</button><button type="button" class="danger" data-delete="'+safe(p.id)+'">Eliminar</button></div></article>';
+    const image=p.image_url ? '<div style="height:190px;background:#f5f9fc;border:1px solid #e1ebf1;border-radius:12px;display:grid;place-items:center;overflow:hidden"><img src="'+safe(p.image_url)+'" alt="" style="width:100%;height:100%;object-fit:contain"></div>' :
+      '<div style="height:190px;border-radius:12px;background:linear-gradient(145deg,#f7fbff,#e8f3f9);border:1px dashed #b7cbd8;display:grid;place-items:center;text-align:center;padding:12px;color:#55758a"><span style="font-size:34px">＋</span><b style="font-size:13px">Agregar foto real</b><small>Editable desde Administración</small></div>';
+    return '<article style="display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid #d9e6ee;border-radius:16px;background:#fff;box-shadow:0 5px 18px #173a5210;min-width:0">'+
+      image+'<div style="flex:1;min-width:0"><b style="font-size:16px;color:#123e5a">'+safe(p.name)+'</b><div class="muted" style="font-weight:800;text-transform:uppercase;margin-top:3px">'+safe(p.presentation)+'</div><div style="font-size:23px;font-weight:950;color:#075985;background:#eaf6fc;border:1px solid #cce6f3;border-radius:10px;text-align:center;padding:8px;margin-top:8px">'+fmt(p.price)+'</div><div style="display:flex;align-items:center;gap:6px;margin-top:7px"><span style="width:13px;height:13px;border-radius:50%;background:'+safe(palette(p.color))+';border:1px solid #789"></span><small class="muted">'+(p.active?'Visible en catálogo':'Oculto del catálogo')+'</small></div></div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-edit="'+safe(p.id)+'">Editar foto / datos</button><button type="button" class="secondary" data-toggle="'+safe(p.id)+'">'+(p.active?'Ocultar':'Mostrar')+'</button><button type="button" class="danger" data-delete="'+safe(p.id)+'">Eliminar</button></div></article>';
   }
   function editor(item) {
     const editing=!!item;
@@ -36,13 +36,20 @@
       '<div><label>Color identificatorio</label><input id="whColor" type="color" value="'+safe(palette(p.color))+'" style="height:48px;padding:5px"></div>'+
       '<div><label>Orden en catálogo</label><input id="whOrder" type="number" step="1" value="'+safe(p.sort_order||0)+'"></div>'+
       '<div class="full"><label>Descripción</label><input id="whDescription" maxlength="220" value="'+safe(p.description||'')+'"></div>'+
-      '<div class="full"><label>Foto del producto (JPG, PNG o WEBP; hasta 5 MB)</label><input id="whPhoto" type="file" accept="image/jpeg,image/png,image/webp"><div class="muted" id="whPhotoHint">'+(p.image_url?'Ya tiene una foto cargada; elegí otra para reemplazarla.':'Todavía no tiene foto.')+'</div></div>'+
+      '<div class="full"><label>Foto del producto mayorista</label><div id="whPhotoPreview" style="height:190px;background:#f4f9fc;border:1px solid #d9e6ee;border-radius:13px;display:grid;place-items:center;overflow:hidden;margin-bottom:9px">'+(p.image_url?'<img src="'+safe(p.image_url)+'" alt="Foto actual" style="width:100%;height:100%;object-fit:contain">':'<div style="text-align:center;color:#59788c;padding:12px"><div style="font-size:38px">＋</div><b>Sin foto cargada</b><div style="font-size:12px">Subí una foto real del bidón o de los trapos</div></div>')+'</div><input id="whPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="width:100%;padding:10px;background:#f7fbfd;border:1px solid #d9e6ee;border-radius:10px"><div class="muted" id="whPhotoHint">'+(p.image_url?'Foto actual cargada. Elegí otra para reemplazarla.':'Todavía no tiene foto. Podés cargarla ahora o más adelante.')+'</div></div>'+
       '<div class="full"><label style="display:flex;align-items:center;gap:8px"><input id="whActive" type="checkbox" '+(p.active?'checked':'')+' style="width:auto"> Mostrar en catálogo público</label></div></div>'+
       '<p id="whEditorMsg" class="notice"></p><button type="button" class="wide" id="whSave">Guardar producto</button></section>';
     document.body.appendChild(wrap);
     const close=()=>wrap.remove();
     wrap.querySelector('#whClose').onclick=close;
     wrap.addEventListener('click',e=>{if(e.target===wrap)close()});
+    wrap.querySelector('#whPhoto').addEventListener('change',e=>{
+      const file=e.target.files?.[0],preview=wrap.querySelector('#whPhotoPreview'),hint=wrap.querySelector('#whPhotoHint');
+      if(!file)return;
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type)){hint.textContent='Formato no válido. Usá JPG, PNG o WEBP.';e.target.value='';return}
+      if(file.size>5*1024*1024){hint.textContent='La foto supera los 5 MB.';e.target.value='';return}
+      const url=URL.createObjectURL(file);preview.innerHTML='<img src="'+url+'" alt="Vista previa de la nueva foto" style="width:100%;height:100%;object-fit:contain">';hint.textContent='Vista previa lista. Tocá Guardar producto para publicar la nueva foto.';
+    });
     wrap.querySelector('#whSave').onclick=async()=>{
       const btn=wrap.querySelector('#whSave'),msg=wrap.querySelector('#whEditorMsg');btn.disabled=true;msg.textContent='Guardando…';
       try{
@@ -81,16 +88,16 @@
     const logo=await imageData('./efecto-limpio-logo.jpg'),images=await Promise.all(items.map(x=>imageData(x.image_url)));
     const date=new Date().toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'}),W=210;
     const margin=10,gap=7,cardW=(W-margin*2-gap)/2,cardH=68,startY=61;
-    function header(page){if(page>1)doc.addPage();doc.setFillColor(5,65,130);doc.rect(0,0,W,35,'F');if(logo)try{doc.addImage(logo,'JPEG',12,6,43,20)}catch(_){}doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('EFECTO LIMPIO',61,14);doc.setFontSize(12);doc.text('CATÁLOGO MAYORISTA · VENTA A GRANEL',61,22);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Precios vigentes · '+date+' · WhatsApp 3765-149583',12,44);doc.setTextColor(8,73,120);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text('NO INCLUYE ENVASE',12,50);doc.setDrawColor(7,137,190);doc.line(12,54,198,54)}
+    function header(page){if(page>1)doc.addPage();doc.setFillColor(5,55,105);doc.rect(0,0,W,35,'F');if(logo)try{doc.addImage(logo,'JPEG',12,6,43,20)}catch(_){}doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('EFECTO LIMPIO',61,14);doc.setFontSize(12);doc.text('CATÁLOGO MAYORISTA · VENTA A GRANEL',61,22);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Precios vigentes · '+date+' · WhatsApp 3765-149583',12,44);doc.setTextColor(8,73,120);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text('NO INCLUYE ENVASE',12,50);doc.setDrawColor(7,137,190);doc.line(12,54,198,54)}
     let page=1;header(page);
     for(let i=0;i<items.length;i++){
       const col=i%2,row=Math.floor((i%6)/2),x=margin+col*(cardW+gap),y=startY+row*(cardH+5);
       if(i>0&&i%6===0){page++;header(page)}
       const p=items[i],img=images[i];
-      doc.setFillColor(245,250,255);doc.setDrawColor(184,227,245);doc.roundedRect(x,y,cardW,cardH,3,3,'FD');
-      if(img){try{doc.addImage(img,String(img).includes('image/png')?'PNG':'JPEG',x+cardW/2-19,y+4,38,37,undefined,'FAST')}catch(_){}}
+      doc.setFillColor(255,255,255);doc.setDrawColor(210,225,235);doc.roundedRect(x,y,cardW,cardH,3,3,'FD');
+      if(img){try{doc.addImage(img,String(img).includes('image/png')?'PNG':'JPEG',x+cardW/2-22,y+3,44,40,undefined,'FAST')}catch(_){}}
       else if(String(p.presentation).toLowerCase()==='docena'){
-        doc.setDrawColor(185,197,206);doc.setFillColor(255,255,255);for(let n=0;n<5;n++){doc.roundedRect(x+cardW/2-19+n%2*2,y+9+n*4,38,7,1,1,'FD')}
+        doc.setTextColor(105,130,145);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('FOTO A CARGAR',x+cardW/2,y+25,{align:'center'})
       }else{
         const five=String(p.presentation).toLowerCase().includes('5 litros'),cw=five?22:31,ch=five?29:36,cx=x+cardW/2-cw/2,cy=y+5,hex=palette(p.color).slice(1),cr=parseInt(hex.slice(0,2),16),cg=parseInt(hex.slice(2,4),16),cb=parseInt(hex.slice(4,6),16);
         doc.setDrawColor(160,185,200);doc.setFillColor(cr,cg,cb);doc.roundedRect(cx,cy,cw,ch,3,3,'FD');doc.setDrawColor(160,185,200);doc.roundedRect(cx+7,cy-3,17,4,1,1,'S');doc.setFillColor(6,65,130);doc.roundedRect(cx+cw-8,cy-2,7,3,1,1,'F');doc.setFillColor(255,255,255);doc.roundedRect(cx+3,cy+ch*.48,cw-6,Math.max(8,ch*.34),1,1,'F');if(logo)try{doc.addImage(logo,'JPEG',cx+4,cy+ch*.52,cw-8,5)}catch(_){}
