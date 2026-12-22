@@ -1,4 +1,5 @@
 /* Efecto Limpio · módulo mayorista exclusivo de Administración */
+  // Registro mayorista independiente: precios del catálogo y comisión cero.
 (function () {
   'use strict';
   const BUCKET = 'wholesale-catalog';
