@@ -74,7 +74,7 @@ values
   ('Lavanda', '20 litros', 18000, '#9877D8', 'Venta a granel · No incluye envase', 80, true),
   ('Suavizante microcápsulas', '20 litros', 40000, '#D86EAC', 'Venta a granel · No incluye envase', 90, true),
   ('Lavandina', '20 litros', 18000, '#E8F1F8', 'Venta a granel · No incluye envase', 100, true),
-  ('Jabón de manos coco', '5 litros', 15000, '#D9A66A', 'Presentación de 5 litros', 110, true),
+  ('Jabón de mano coco', '5 litros', 15000, '#D9A66A', 'Presentación de 5 litros', 110, true),
   ('Corporal ducha lavanda', '5 litros', 20000, '#A28ACB', 'Presentación de 5 litros', 120, true),
   ('Insecticida', '20 litros', 40000, '#4BAA61', 'Venta a granel · No incluye envase', 130, true),
   ('Trapos de piso blancos y grises', 'Docena', 18000, '#A7A7A7', 'Trapos blancos y grises · Venta por docena', 140, true)
