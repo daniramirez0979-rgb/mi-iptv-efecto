@@ -80,22 +80,25 @@
     const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
     const logo=await imageData('./efecto-limpio-logo.jpg'),images=await Promise.all(items.map(x=>imageData(x.image_url)));
     const date=new Date().toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'}),W=210;
-    function header(page){if(page>1)doc.addPage();doc.setFillColor(5,65,130);doc.rect(0,0,W,35,'F');if(logo)try{doc.addImage(logo,'JPEG',12,6,43,20)}catch(_){}doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('EFECTO LIMPIO',61,14);doc.setFontSize(12);doc.text('CATÁLOGO MAYORISTA · VENTA A GRANEL',61,22);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Precios vigentes · '+date+' · WhatsApp 3765-149583',12,44);doc.setTextColor(8,73,120);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text('NO INCLUYE ENVASE',12,50);doc.setDrawColor(7,137,190);doc.line(12,54,198,54);return 60}
-    let y=header(1),page=1;
+    const margin=10,gap=7,cardW=(W-margin*2-gap)/2,cardH=68,startY=61;
+    function header(page){if(page>1)doc.addPage();doc.setFillColor(5,65,130);doc.rect(0,0,W,35,'F');if(logo)try{doc.addImage(logo,'JPEG',12,6,43,20)}catch(_){}doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('EFECTO LIMPIO',61,14);doc.setFontSize(12);doc.text('CATÁLOGO MAYORISTA · VENTA A GRANEL',61,22);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Precios vigentes · '+date+' · WhatsApp 3765-149583',12,44);doc.setTextColor(8,73,120);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text('NO INCLUYE ENVASE',12,50);doc.setDrawColor(7,137,190);doc.line(12,54,198,54)}
+    let page=1;header(page);
     for(let i=0;i<items.length;i++){
-      if(y+39>280){page++;y=header(page)}
-      const p=items[i],img=images[i];doc.setFillColor(245,250,255);doc.roundedRect(12,y,186,36,2,2,'F');
-      if(img){try{doc.addImage(img,String(img).includes('image/png')?'PNG':'JPEG',15,y+3,29,29,undefined,'FAST')}catch(_){}}else{
-        const five=String(p.presentation).toLowerCase().includes('5 litros'),cw=five?19:28,ch=five?24:30,cx=five?20:16,cy=y+(five?7:3),hex=palette(p.color).slice(1),cr=parseInt(hex.slice(0,2),16),cg=parseInt(hex.slice(2,4),16),cb=parseInt(hex.slice(4,6),16);
-        doc.setDrawColor(160,185,200);doc.setFillColor(cr,cg,cb);doc.roundedRect(cx,cy,cw,ch,2,2,'FD');
-        doc.setDrawColor(160,185,200);doc.roundedRect(cx+7,cy-3,12,4,1,1,'S');doc.setFillColor(6,65,130);doc.roundedRect(cx+cw-7,cy-2,6,3,1,1,'F');
-        doc.setFillColor(255,255,255);doc.roundedRect(cx+2,cy+ch*.48,cw-4,Math.max(7,ch*.34),1,1,'F');
-        if(logo)try{doc.addImage(logo,'JPEG',cx+3,cy+ch*.52,cw-6,4)}catch(_){}
-        doc.setTextColor(6,65,130);doc.setFont('helvetica','bold');doc.setFontSize(4);doc.text(String(p.name).slice(0,14),cx+cw/2,cy+ch*.73,{align:'center'});doc.text(String(p.presentation),cx+cw/2,cy+ch*.84,{align:'center'});
+      const col=i%2,row=Math.floor((i%6)/2),x=margin+col*(cardW+gap),y=startY+row*(cardH+5);
+      if(i>0&&i%6===0){page++;header(page)}
+      const p=items[i],img=images[i];
+      doc.setFillColor(245,250,255);doc.setDrawColor(184,227,245);doc.roundedRect(x,y,cardW,cardH,3,3,'FD');
+      if(img){try{doc.addImage(img,String(img).includes('image/png')?'PNG':'JPEG',x+cardW/2-19,y+4,38,37,undefined,'FAST')}catch(_){}}
+      else if(String(p.presentation).toLowerCase()==='docena'){
+        doc.setDrawColor(185,197,206);doc.setFillColor(255,255,255);for(let n=0;n<5;n++){doc.roundedRect(x+cardW/2-19+n%2*2,y+9+n*4,38,7,1,1,'FD')}
+      }else{
+        const five=String(p.presentation).toLowerCase().includes('5 litros'),cw=five?22:31,ch=five?29:36,cx=x+cardW/2-cw/2,cy=y+5,hex=palette(p.color).slice(1),cr=parseInt(hex.slice(0,2),16),cg=parseInt(hex.slice(2,4),16),cb=parseInt(hex.slice(4,6),16);
+        doc.setDrawColor(160,185,200);doc.setFillColor(cr,cg,cb);doc.roundedRect(cx,cy,cw,ch,3,3,'FD');doc.setDrawColor(160,185,200);doc.roundedRect(cx+7,cy-3,17,4,1,1,'S');doc.setFillColor(6,65,130);doc.roundedRect(cx+cw-8,cy-2,7,3,1,1,'F');doc.setFillColor(255,255,255);doc.roundedRect(cx+3,cy+ch*.48,cw-6,Math.max(8,ch*.34),1,1,'F');if(logo)try{doc.addImage(logo,'JPEG',cx+4,cy+ch*.52,cw-8,5)}catch(_){}
       }
-      doc.setTextColor(20,55,75);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(String(p.name).slice(0,55),49,y+9);
-      doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text(String(p.presentation),49,y+16);if(p.description)doc.text(doc.splitTextToSize(String(p.description),140).slice(0,1),49,y+22);
-      doc.setTextColor(6,83,138);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text(fmt(p.price),49,y+31);y+=39;
+      const name=String(p.name),nameLines=doc.splitTextToSize(name,cardW-10).slice(0,1);
+      doc.setTextColor(20,55,75);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(nameLines,x+cardW/2,y+47,{align:'center'});
+      doc.setFont('helvetica','normal');doc.setFontSize(7);doc.text(String(p.presentation),x+cardW/2,y+52,{align:'center'});
+      doc.setTextColor(6,83,138);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text(fmt(p.price),x+cardW/2,y+62,{align:'center'});
     }
     const pages=doc.getNumberOfPages();for(let n=1;n<=pages;n++){doc.setPage(n);doc.setTextColor(80,105,120);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.text('A-J Distribuciones · Pedidos por WhatsApp 3765-149583',12,289);doc.text('Página '+n+' de '+pages,198,289,{align:'right'})}
     return doc.output('blob');
