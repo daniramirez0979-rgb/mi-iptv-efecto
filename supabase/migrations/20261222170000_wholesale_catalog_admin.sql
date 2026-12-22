@@ -22,6 +22,11 @@ create policy "Public can read active wholesale catalog"
   on public.wholesale_catalog_items for select to anon, authenticated
   using (active = true);
 
+drop policy if exists "Admins can read all wholesale catalog items" on public.wholesale_catalog_items;
+create policy "Admins can read all wholesale catalog items"
+  on public.wholesale_catalog_items for select to authenticated
+  using (app_private.is_admin());
+
 drop policy if exists "Admins manage wholesale catalog" on public.wholesale_catalog_items;
 create policy "Admins manage wholesale catalog"
   on public.wholesale_catalog_items for all to authenticated
