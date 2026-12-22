@@ -1,0 +1,137 @@
+/* Efecto Limpio · módulo mayorista exclusivo de Administración */
+(function () {
+  'use strict';
+  const BUCKET = 'wholesale-catalog';
+  const CATALOG_URL = './catalogo-mayorista.html';
+  const fmt = value => new Intl.NumberFormat('es-AR', {style:'currency',currency:'ARS',maximumFractionDigits:0}).format(Number(value||0));
+  const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const palette = color => /^#[0-9a-f]{6}$/i.test(String(color||'')) ? color : '#087db5';
+  function setActive() {
+    document.querySelectorAll('#nav [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === 'wholesale'));
+  }
+  async function loadItems() {
+    const {data,error}=await db.from('wholesale_catalog_items').select('*').order('sort_order',{ascending:true}).order('name',{ascending:true});
+    if(error) throw error;
+    return data || [];
+  }
+  function itemCard(p) {
+    const image=p.image_url ? '<img src="'+safe(p.image_url)+'" alt="" style="width:76px;height:76px;object-fit:contain;background:#fff;border-radius:12px;border:1px solid #d8eaf3">' :
+      '<div style="width:76px;height:76px;border-radius:12px;background:linear-gradient(145deg,#fff,'+safe(palette(p.color))+');display:grid;place-items:center;font-size:28px">🧴</div>';
+    return '<article style="display:flex;gap:12px;align-items:center;padding:12px;border:1px solid #c9e7f6;border-radius:14px;background:#f7fcff">'+image+
+      '<div style="flex:1;min-width:0"><b>'+safe(p.name)+'</b><div class="muted">'+safe(p.presentation)+' · '+safe(p.description||'')+'</div><div style="font-size:19px;font-weight:900;color:#075985;margin-top:4px">'+fmt(p.price)+'</div><div style="display:flex;align-items:center;gap:6px;margin-top:5px"><span style="width:13px;height:13px;border-radius:50%;background:'+safe(palette(p.color))+';border:1px solid #789"></span><small class="muted">'+(p.active?'Visible en catálogo':'Oculto del catálogo')+'</small></div></div>'+
+      '<div style="display:grid;gap:6px"><button type="button" data-edit="'+safe(p.id)+'">Editar</button><button type="button" class="secondary" data-toggle="'+safe(p.id)+'">'+(p.active?'Ocultar':'Mostrar')+'</button><button type="button" class="danger" data-delete="'+safe(p.id)+'">Eliminar</button></div></article>';
+  }
+  function editor(item) {
+    const editing=!!item;
+    const p=item||{name:'',presentation:'20 litros',price:'',color:'#087db5',description:'Venta a granel · No incluye envase',image_url:'',active:true,sort_order:0};
+    const wrap=document.createElement('div');
+    wrap.id='wholesaleEditor';
+    wrap.style.cssText='position:fixed;inset:0;z-index:100000;background:#062e4dcc;display:grid;place-items:center;padding:14px;overflow:auto';
+    wrap.innerHTML='<section style="width:min(620px,100%);max-height:95vh;overflow:auto;background:#fff;border-radius:18px;padding:18px;box-shadow:0 15px 50px #001b3c80">'+
+      '<div class="row"><h2 class="h">'+(editing?'Editar producto mayorista':'Agregar producto mayorista')+'</h2><button type="button" class="secondary" id="whClose">Cerrar</button></div>'+
+      '<div class="formgrid"><div class="full"><label>Nombre del producto</label><input id="whName" maxlength="120" value="'+safe(p.name)+'"></div>'+
+      '<div><label>Presentación</label><input id="whPresentation" maxlength="40" value="'+safe(p.presentation)+'" placeholder="20 litros, 5 litros o Docena"></div>'+
+      '<div><label>Precio mayorista ($)</label><input id="whPrice" type="number" min="0" step="1" inputmode="numeric" value="'+safe(p.price)+'"></div>'+
+      '<div><label>Color identificatorio</label><input id="whColor" type="color" value="'+safe(palette(p.color))+'" style="height:48px;padding:5px"></div>'+
+      '<div><label>Orden en catálogo</label><input id="whOrder" type="number" step="1" value="'+safe(p.sort_order||0)+'"></div>'+
+      '<div class="full"><label>Descripción</label><input id="whDescription" maxlength="220" value="'+safe(p.description||'')+'"></div>'+
+      '<div class="full"><label>Foto del producto (JPG, PNG o WEBP; hasta 5 MB)</label><input id="whPhoto" type="file" accept="image/jpeg,image/png,image/webp"><div class="muted" id="whPhotoHint">'+(p.image_url?'Ya tiene una foto cargada; elegí otra para reemplazarla.':'Todavía no tiene foto.')+'</div></div>'+
+      '<div class="full"><label style="display:flex;align-items:center;gap:8px"><input id="whActive" type="checkbox" '+(p.active?'checked':'')+' style="width:auto"> Mostrar en catálogo público</label></div></div>'+
+      '<p id="whEditorMsg" class="notice"></p><button type="button" class="wide" id="whSave">Guardar producto</button></section>';
+    document.body.appendChild(wrap);
+    const close=()=>wrap.remove();
+    wrap.querySelector('#whClose').onclick=close;
+    wrap.addEventListener('click',e=>{if(e.target===wrap)close()});
+    wrap.querySelector('#whSave').onclick=async()=>{
+      const btn=wrap.querySelector('#whSave'),msg=wrap.querySelector('#whEditorMsg');btn.disabled=true;msg.textContent='Guardando…';
+      try{
+        const name=wrap.querySelector('#whName').value.trim(),presentation=wrap.querySelector('#whPresentation').value.trim(),price=Number(wrap.querySelector('#whPrice').value);
+        if(!name||!presentation||!Number.isFinite(price)||price<0)throw new Error('Completá nombre, presentación y un precio válido.');
+        let image_url=p.image_url||null;
+        const file=wrap.querySelector('#whPhoto').files?.[0];
+        if(file){
+          if(file.size>5*1024*1024)throw new Error('La foto supera los 5 MB.');
+          if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Usá una foto JPG, PNG o WEBP.');
+          const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
+          const path='products/'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(16).slice(2))+'.'+ext;
+          const {error:upError}=await db.storage.from(BUCKET).upload(path,file,{contentType:file.type,cacheControl:'3600',upsert:false});
+          if(upError)throw upError;
+          image_url=db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+        }
+        const payload={name,presentation,price,color:palette(wrap.querySelector('#whColor').value),description:wrap.querySelector('#whDescription').value.trim(),image_url,active:wrap.querySelector('#whActive').checked,sort_order:Number(wrap.querySelector('#whOrder').value)||0,updated_at:new Date().toISOString()};
+        const result=editing?await db.from('wholesale_catalog_items').update(payload).eq('id',p.id):await db.from('wholesale_catalog_items').insert(payload);
+        if(result.error)throw result.error;
+        if(file&&editing&&p.image_url){try{const marker='/storage/v1/object/public/'+BUCKET+'/';const at=p.image_url.indexOf(marker);if(at>=0){const oldPath=p.image_url.slice(at+marker.length).split('?')[0];await db.storage.from(BUCKET).remove([oldPath])}}catch(_){}}
+        close();await window.wholesalePanel();
+      }catch(err){msg.textContent='No se pudo guardar: '+(err.message||err);btn.disabled=false;}
+    };
+  }
+  async function ensurePdf() {
+    if(window.jspdf?.jsPDF)return;
+    await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='./vendor/jspdf.umd.min.js?v=3';s.onload=resolve;s.onerror=()=>reject(new Error('No se pudo cargar el generador PDF.'));document.head.appendChild(s)});
+  }
+  async function imageData(url) {
+    if(!url)return null;
+    try{const r=await fetch(url,{mode:'cors',cache:'no-store'});if(!r.ok)return null;const b=await r.blob();const data=await new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=()=>ok(null);fr.readAsDataURL(b)});if(!data||b.type!=='image/webp')return data;return await new Promise(ok=>{const im=new Image();im.onload=()=>{const canvas=document.createElement('canvas');canvas.width=im.naturalWidth;canvas.height=im.naturalHeight;canvas.getContext('2d').drawImage(im,0,0);ok(canvas.toDataURL('image/jpeg',.92))};im.onerror=()=>ok(null);im.src=data})}catch(_){return null}
+  }
+  async function makePdf(items) {
+    await ensurePdf();
+    const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+    const logo=await imageData('./efecto-limpio-logo.jpg'),images=await Promise.all(items.map(x=>imageData(x.image_url)));
+    const date=new Date().toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'}),W=210;
+    function header(page){if(page>1)doc.addPage();doc.setFillColor(5,65,130);doc.rect(0,0,W,35,'F');if(logo)try{doc.addImage(logo,'JPEG',12,6,43,20)}catch(_){}doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('EFECTO LIMPIO',61,14);doc.setFontSize(12);doc.text('CATÁLOGO MAYORISTA · VENTA A GRANEL',61,22);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Precios vigentes · '+date+' · WhatsApp 3765-149583',12,44);doc.setTextColor(8,73,120);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text('NO INCLUYE ENVASE',12,50);doc.setDrawColor(7,137,190);doc.line(12,54,198,54);return 60}
+    let y=header(1),page=1;
+    for(let i=0;i<items.length;i++){
+      if(y+39>280){page++;y=header(page)}
+      const p=items[i],img=images[i];doc.setFillColor(245,250,255);doc.roundedRect(12,y,186,36,2,2,'F');
+      if(img){try{doc.addImage(img,String(img).includes('image/png')?'PNG':'JPEG',15,y+3,29,29,undefined,'FAST')}catch(_){}}else{
+        const five=String(p.presentation).toLowerCase().includes('5 litros'),cw=five?19:28,ch=five?24:30,cx=five?20:16,cy=y+(five?7:3),hex=palette(p.color).slice(1),cr=parseInt(hex.slice(0,2),16),cg=parseInt(hex.slice(2,4),16),cb=parseInt(hex.slice(4,6),16);
+        doc.setDrawColor(160,185,200);doc.setFillColor(cr,cg,cb);doc.roundedRect(cx,cy,cw,ch,2,2,'FD');
+        doc.setDrawColor(160,185,200);doc.roundedRect(cx+7,cy-3,12,4,1,1,'S');doc.setFillColor(6,65,130);doc.roundedRect(cx+cw-7,cy-2,6,3,1,1,'F');
+        doc.setFillColor(255,255,255);doc.roundedRect(cx+2,cy+ch*.48,cw-4,Math.max(7,ch*.34),1,1,'F');
+        if(logo)try{doc.addImage(logo,'JPEG',cx+3,cy+ch*.52,cw-6,4)}catch(_){}
+        doc.setTextColor(6,65,130);doc.setFont('helvetica','bold');doc.setFontSize(4);doc.text(String(p.name).slice(0,14),cx+cw/2,cy+ch*.73,{align:'center'});doc.text(String(p.presentation),cx+cw/2,cy+ch*.84,{align:'center'});
+      }
+      doc.setTextColor(20,55,75);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(String(p.name).slice(0,55),49,y+9);
+      doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text(String(p.presentation),49,y+16);if(p.description)doc.text(doc.splitTextToSize(String(p.description),140).slice(0,1),49,y+22);
+      doc.setTextColor(6,83,138);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text(fmt(p.price),49,y+31);y+=39;
+    }
+    const pages=doc.getNumberOfPages();for(let n=1;n<=pages;n++){doc.setPage(n);doc.setTextColor(80,105,120);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.text('A-J Distribuciones · Pedidos por WhatsApp 3765-149583',12,289);doc.text('Página '+n+' de '+pages,198,289,{align:'right'})}
+    return doc.output('blob');
+  }
+  async function sharePdf(items,msg) {
+    const blob=await makePdf(items),name='catalogo-mayorista-efecto-limpio.pdf',bridge=window.EfectoNative||window.EfectoDevice;
+    const b64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.onerror=no;fr.readAsDataURL(blob)});
+    if(bridge?.sharePdf){const result=bridge.sharePdf(b64,name);if(result!==false&&result!=='false'){msg.textContent='Catálogo actualizado. Elegí WhatsApp para compartir el PDF.';return}}
+    if(bridge?.downloadPdf){const result=bridge.downloadPdf(b64,name);if(result!==false&&result!=='false'){msg.textContent='PDF guardado en Descargas.';return}}
+    const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent='PDF descargado; ya podés compartirlo por WhatsApp.';
+  }
+  window.wholesalePanel=async function(){
+    setActive();view.onclick=null;
+    view.innerHTML='<div class="row"><div><h2 class="h">Catálogo mayorista · A granel</h2><p class="muted">Lista independiente de los precios minoristas. Las ventas de esta lista no crean comisiones de vendedores.</p></div><button type="button" class="secondary" id="whPublic">Ver catálogo público</button></div><div class="row" style="justify-content:flex-start;margin:12px 0"><button type="button" id="whAdd">＋ Agregar producto</button><button type="button" class="secondary" id="whPdf">Generar PDF actualizado</button><span class="muted">Comisión del dueño: 0%</span></div><p class="muted">Editá nombre, presentación, precio, foto y color; el catálogo público toma los cambios guardados.</p><div id="whItems" style="display:grid;gap:9px"><p class="muted">Cargando lista mayorista…</p></div><p id="whMsg" class="notice"></p><div class="card" style="margin-top:14px"><b>Enlace del catálogo vivo</b><p class="muted">Este enlace siempre muestra los precios y fotos actuales al abrirlo.</p><div class="row"><input id="whUrl" readonly value="'+safe(new URL(CATALOG_URL,location.href).href)+'" style="flex:1;min-width:180px"><button type="button" class="secondary" id="whCopy">Copiar enlace</button></div></div>';
+    try{
+      const items=await loadItems(),box=document.getElementById('whItems');
+      box.innerHTML=items.length?items.map(itemCard).join(''):'<p class="muted">Todavía no hay productos. Tocá “Agregar producto” para comenzar.</p>';
+      document.getElementById('whAdd').onclick=()=>editor(null);
+      document.getElementById('whPublic').onclick=()=>{location.href=CATALOG_URL};
+      document.getElementById('whPdf').onclick=async()=>{const b=document.getElementById('whPdf'),m=document.getElementById('whMsg');b.disabled=true;m.textContent='Preparando PDF…';try{await sharePdf(items.filter(x=>x.active),m)}catch(e){m.textContent='No se pudo generar el PDF: '+(e.message||e)}finally{b.disabled=false}};
+      document.getElementById('whCopy').onclick=async()=>{try{await navigator.clipboard.writeText(new URL(CATALOG_URL,location.href).href);document.getElementById('whMsg').textContent='Enlace copiado.'}catch(_){document.getElementById('whUrl').select();document.execCommand('copy');document.getElementById('whMsg').textContent='Enlace copiado.'}};
+      box.onclick=async e=>{
+        const edit=e.target.closest('[data-edit]'),toggle=e.target.closest('[data-toggle]'),del=e.target.closest('[data-delete]');
+        if(edit){editor(items.find(x=>x.id===edit.dataset.edit));return}
+        if(toggle){const p=items.find(x=>x.id===toggle.dataset.toggle);if(!p)return;toggle.disabled=true;const {error}=await db.from('wholesale_catalog_items').update({active:!p.active,updated_at:new Date().toISOString()}).eq('id',p.id);if(error){alert('No se pudo actualizar: '+error.message);toggle.disabled=false;return}await window.wholesalePanel();return}
+        if(del){const p=items.find(x=>x.id===del.dataset.delete);if(!p||!confirm('¿Eliminar definitivamente "'+p.name+'"? Esta acción no se puede deshacer.'))return;del.disabled=true;try{if(p.image_url){const marker='/storage/v1/object/public/'+BUCKET+'/';const at=p.image_url.indexOf(marker);if(at>=0){const path=p.image_url.slice(at+marker.length).split('?')[0];const {error:photoError}=await db.storage.from(BUCKET).remove([path]);if(photoError)throw photoError}}const {error}=await db.from('wholesale_catalog_items').delete().eq('id',p.id);if(error)throw error;await window.wholesalePanel()}catch(err){alert('No se pudo eliminar: '+(err.message||err));del.disabled=false}}
+      };
+    }catch(err){document.getElementById('whItems').innerHTML='<p class="notice">No se pudo cargar el catálogo mayorista: '+safe(err.message||err)+'</p>'}
+  };
+  function attachWholesaleTab(){
+    const nav=document.getElementById('nav');
+    if(!nav||nav.querySelector('[data-tab="wholesale"]'))return;
+    const btn=document.createElement('button');btn.type='button';btn.dataset.tab='wholesale';btn.textContent='Mayorista · A granel';
+    btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();window.wholesalePanel()});
+    nav.appendChild(btn);
+  }
+  attachWholesaleTab();
+  const navObserver=new MutationObserver(attachWholesaleTab);
+  navObserver.observe(document.documentElement,{childList:true,subtree:true});
+})();
