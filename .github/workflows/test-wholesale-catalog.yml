@@ -1,0 +1,37 @@
+name: Verificar catálogo mayorista Efecto Limpio
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "efecto-limpio/catalogo-mayorista.html"
+      - "efecto-limpio/mayorista.js"
+      - "efecto-limpio/index.html"
+      - "supabase/migrations/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Verificar módulo de administración
+        run: node --check efecto-limpio/mayorista.js
+      - name: Verificar JavaScript del catálogo público
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("efecto-limpio/catalogo-mayorista.html").read_text(encoding="utf-8")
+          scripts = [s for s in re.findall(r"<script(?:\\s[^>]*)?>(.*?)</script>", html, re.S | re.I) if s.strip()]
+          if len(scripts) != 1:
+              raise SystemExit(f"Se esperaba un script inline; encontrados: {len(scripts)}")
+          Path("/tmp/catalogo-mayorista-inline.js").write_text(scripts[0], encoding="utf-8")
+          PY
+          node --check /tmp/catalogo-mayorista-inline.js
