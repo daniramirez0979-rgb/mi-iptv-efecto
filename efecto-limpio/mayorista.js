@@ -61,6 +61,7 @@
         const payload={name,presentation,price,color:palette(wrap.querySelector('#whColor').value),description:wrap.querySelector('#whDescription').value.trim(),image_url,active:wrap.querySelector('#whActive').checked,sort_order:Number(wrap.querySelector('#whOrder').value)||0,updated_at:new Date().toISOString()};
         const result=editing?await db.from('wholesale_catalog_items').update(payload).eq('id',p.id):await db.from('wholesale_catalog_items').insert(payload);
         if(result.error)throw result.error;
+        if(file&&editing&&p.image_url){try{const marker='/storage/v1/object/public/'+BUCKET+'/';const at=p.image_url.indexOf(marker);if(at>=0){const oldPath=p.image_url.slice(at+marker.length).split('?')[0];await db.storage.from(BUCKET).remove([oldPath])}}catch(_){}}
         close();await window.wholesalePanel();
       }catch(err){msg.textContent='No se pudo guardar: '+(err.message||err);btn.disabled=false;}
     };
@@ -71,7 +72,7 @@
   }
   async function imageData(url) {
     if(!url)return null;
-    try{const r=await fetch(url,{mode:'cors',cache:'no-store'});if(!r.ok)return null;const b=await r.blob();return await new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=()=>ok(null);fr.readAsDataURL(b)})}catch(_){return null}
+    try{const r=await fetch(url,{mode:'cors',cache:'no-store'});if(!r.ok)return null;const b=await r.blob();const data=await new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=()=>ok(null);fr.readAsDataURL(b)});if(!data||b.type!=='image/webp')return data;return await new Promise(ok=>{const im=new Image();im.onload=()=>{const canvas=document.createElement('canvas');canvas.width=im.naturalWidth;canvas.height=im.naturalHeight;canvas.getContext('2d').drawImage(im,0,0);ok(canvas.toDataURL('image/jpeg',.92))};im.onerror=()=>ok(null);im.src=data})}catch(_){return null}
   }
   async function makePdf(items) {
     await ensurePdf();
