@@ -88,8 +88,8 @@
         doc.setDrawColor(160,185,200);doc.setFillColor(cr,cg,cb);doc.roundedRect(cx,cy,cw,ch,2,2,'FD');
         doc.setDrawColor(160,185,200);doc.roundedRect(cx+7,cy-3,12,4,1,1,'S');doc.setFillColor(6,65,130);doc.roundedRect(cx+cw-7,cy-2,6,3,1,1,'F');
         doc.setFillColor(255,255,255);doc.roundedRect(cx+2,cy+ch*.48,cw-4,Math.max(7,ch*.34),1,1,'F');
-        doc.setTextColor(6,65,130);doc.setFont('helvetica','bold');doc.setFontSize(4.5);doc.text('EFECTO LIMPIO',cx+cw/2,cy+ch*.62,{align:'center'});
-        doc.setFontSize(4);doc.text(String(p.name).slice(0,14),cx+cw/2,cy+ch*.73,{align:'center'});doc.text(String(p.presentation),cx+cw/2,cy+ch*.84,{align:'center'});
+        if(logo)try{doc.addImage(logo,'JPEG',cx+3,cy+ch*.52,cw-6,4)}catch(_){}
+        doc.setTextColor(6,65,130);doc.setFont('helvetica','bold');doc.setFontSize(4);doc.text(String(p.name).slice(0,14),cx+cw/2,cy+ch*.73,{align:'center'});doc.text(String(p.presentation),cx+cw/2,cy+ch*.84,{align:'center'});
       }
       doc.setTextColor(20,55,75);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(String(p.name).slice(0,55),49,y+9);
       doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text(String(p.presentation),49,y+16);if(p.description)doc.text(doc.splitTextToSize(String(p.description),140).slice(0,1),49,y+22);
