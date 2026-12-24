@@ -1613,7 +1613,7 @@ private fun downloadText(address: String): String {
         .build()
     val (code, body) = ResilientHttp.executeText(request)
     if (code !in 200..299) error("El servidor respondió HTTP $code")
-    body.removePrefix("\uFEFF")
+    return body.removePrefix("\uFEFF")
 }
 
 private fun normalizeChannelName(name: String): String = name.lowercase().replace(Regex("[^a-z0-9áéíóúüñ]"), "").trim()
