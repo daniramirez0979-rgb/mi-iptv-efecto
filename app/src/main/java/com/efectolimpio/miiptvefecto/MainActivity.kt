@@ -351,8 +351,8 @@ fun MiIptvApp() {
     }
 
 
-    // Sincroniza la lista general administrada desde el panel sin pedirle al cliente
-    // que cierre sesión ni reinstale la APK. Si cambia la URL, descarga y aplica la nueva.
+    // Sincronización única: consulta el servidor y descarga el contenido aunque
+    // la URL no cambie, para reflejar ediciones de canales hechas por el administrador.
     LaunchedEffect(authenticated, customerUsername, customerPassword) {
         if (authenticated && customerUsername.isNotBlank() && customerPassword.isNotBlank()) {
             while (true) {
@@ -364,32 +364,43 @@ fun MiIptvApp() {
                     val latestProfiles = latestSession.playlists.mapIndexed { index, address ->
                         PlaylistProfile("server_$index", if (index == 0) "Lista principal" else "Lista secundaria", "M3U", address)
                     }
-                    val currentAddress = profiles.firstOrNull { it.id == activeProfileId }?.address ?: playlistUrl
-                    val updatedAddress = latestProfiles.firstOrNull()?.address.orEmpty()
-                    if (updatedAddress.isNotBlank() && updatedAddress != currentAddress) {
-                        var replacement: Pair<PlaylistProfile, Pair<List<Channel>, List<CatalogItem>>>? = null
-                        for (profile in latestProfiles) {
-                            try {
-                                val content = withContext(Dispatchers.IO) { loadProfileContent(profile) }
-                                if (content.first.isNotEmpty()) {
-                                    replacement = profile to content
-                                    break
-                                }
-                            } catch (_: Exception) { }
-                        }
-                        replacement?.let { (profile, content) ->
-                            profiles = latestProfiles
-                            activeProfileId = profile.id
-                            playlistUrl = profile.address
+                    var replacement: Pair<PlaylistProfile, Pair<List<Channel>, List<CatalogItem>>>? = null
+                    for (profile in latestProfiles) {
+                        try {
+                            val content = withContext(Dispatchers.IO) { loadProfileContent(profile) }
+                            if (content.first.isNotEmpty()) {
+                                replacement = profile to content
+                                break
+                            }
+                        } catch (_: Exception) { }
+                    }
+                    replacement?.let { (profile, content) ->
+                        val oldSignature = channels.map { it.url to it.name }
+                        val newSignature = content.first.map { it.url to it.name }
+                        profiles = latestProfiles
+                        activeProfileId = profile.id
+                        playlistUrl = profile.address
+                        if (oldSignature != newSignature || movies != content.second) {
+                            val previousSelectedUrl = selected?.url
                             channels = content.first
                             movies = content.second
                             moviesLoaded = true
-                            selected?.let { old -> if (content.first.none { it.url == old.url }) selected = null }
-                            status = "Lista actualizada automáticamente · ${content.first.size} canales"
+                            selected = previousSelectedUrl?.let { url -> content.first.firstOrNull { it.url == url } }
+                            status = "Lista sincronizada automáticamente · ${content.first.size} canales"
                         }
                     }
+                } catch (e: CustomerAuthException) {
+                    if (e.httpCode == 401 || e.httpCode == 403) {
+                        player.stop()
+                        selected = null
+                        channels = emptyList()
+                        authenticated = false
+                        loginError = "Tu acceso fue bloqueado o venció. Contactá al administrador."
+                        status = loginError
+                        break
+                    }
                 } catch (_: Exception) {
-                    // Si la red o el proveedor falla, conservar la lista que ya funciona y reintentar.
+                    // Si la red o el proveedor falla, conservar la lista activa y reintentar.
                 }
             }
         }
@@ -460,46 +471,6 @@ fun MiIptvApp() {
     }
     DisposableEffect(Unit) { onDispose { player.release() } }
 
-    // Revalida el acceso periódicamente. Un rechazo explícito del servidor corta el acceso
-    // y vuelve a la pantalla de ingreso, sin cerrar la aplicación. Los errores de red no expulsan.
-    LaunchedEffect(authenticated, customerUsername, customerPassword) {
-        if (authenticated && customerUsername.isNotBlank()) {
-            while (true) {
-                delay(15_000)
-                try {
-                    val refreshed = withContext(Dispatchers.IO) { customerLogin(customerUsername, customerPassword, installationDeviceId, deviceLabel) }
-                    val updatedProfiles = refreshed.playlists.take(1).map { address ->
-                        PlaylistProfile("server_0", "Lista principal", "M3U", address)
-                    }
-                    if (updatedProfiles.isNotEmpty() && profiles.map { it.address } != updatedProfiles.map { it.address }) {
-                        val target = updatedProfiles.first()
-                        val content = withContext(Dispatchers.IO) { loadProfileContent(target) }
-                        if (content.first.isNotEmpty()) {
-                            profiles = updatedProfiles
-                            activeProfileId = target.id
-                            playlistUrl = target.address
-                            channels = content.first
-                            movies = content.second
-                            moviesLoaded = true
-                            if (selected == null) status = "Lista actualizada · ${channels.size} canales"
-                        }
-                    }
-                } catch (e: CustomerAuthException) {
-                    if (e.httpCode == 401 || e.httpCode == 403) {
-                        player.stop()
-                        selected = null
-                        channels = emptyList()
-                        authenticated = false
-                        loginError = "Tu acceso fue bloqueado o venció. Contactá al administrador."
-                        status = loginError
-                        break
-                    }
-                } catch (_: Exception) {
-                    // Cortes de internet/errores temporales: mantener reproducción y reintentar.
-                }
-            }
-        }
-    }
 
     // Reinicia el contador únicamente cuando el usuario cambia de contenido.
     LaunchedEffect(selected?.url) { retriedChannelUrl = null }
