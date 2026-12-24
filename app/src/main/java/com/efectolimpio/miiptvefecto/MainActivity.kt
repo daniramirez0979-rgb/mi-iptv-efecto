@@ -356,7 +356,7 @@ fun MiIptvApp() {
     LaunchedEffect(authenticated, customerUsername, customerPassword) {
         if (authenticated && customerUsername.isNotBlank() && customerPassword.isNotBlank()) {
             while (true) {
-                delay(120_000L)
+                delay(60_000L)
                 try {
                     val latestSession = withContext(Dispatchers.IO) {
                         customerLogin(customerUsername, customerPassword, installationDeviceId, deviceLabel)
