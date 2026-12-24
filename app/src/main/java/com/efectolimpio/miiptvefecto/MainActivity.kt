@@ -351,6 +351,50 @@ fun MiIptvApp() {
     }
 
 
+    // Sincroniza la lista general administrada desde el panel sin pedirle al cliente
+    // que cierre sesión ni reinstale la APK. Si cambia la URL, descarga y aplica la nueva.
+    LaunchedEffect(authenticated, customerUsername, customerPassword) {
+        if (authenticated && customerUsername.isNotBlank() && customerPassword.isNotBlank()) {
+            while (true) {
+                delay(120_000L)
+                try {
+                    val latestSession = withContext(Dispatchers.IO) {
+                        customerLogin(customerUsername, customerPassword, installationDeviceId, deviceLabel)
+                    }
+                    val latestProfiles = latestSession.playlists.mapIndexed { index, address ->
+                        PlaylistProfile("server_$index", if (index == 0) "Lista principal" else "Lista secundaria", "M3U", address)
+                    }
+                    val currentAddress = profiles.firstOrNull { it.id == activeProfileId }?.address ?: playlistUrl
+                    val updatedAddress = latestProfiles.firstOrNull()?.address.orEmpty()
+                    if (updatedAddress.isNotBlank() && updatedAddress != currentAddress) {
+                        var replacement: Pair<PlaylistProfile, Pair<List<Channel>, List<CatalogItem>>>? = null
+                        for (profile in latestProfiles) {
+                            try {
+                                val content = withContext(Dispatchers.IO) { loadProfileContent(profile) }
+                                if (content.first.isNotEmpty()) {
+                                    replacement = profile to content
+                                    break
+                                }
+                            } catch (_: Exception) { }
+                        }
+                        replacement?.let { (profile, content) ->
+                            profiles = latestProfiles
+                            activeProfileId = profile.id
+                            playlistUrl = profile.address
+                            channels = content.first
+                            movies = content.second
+                            moviesLoaded = true
+                            selected?.let { old -> if (content.first.none { it.url == old.url }) selected = null }
+                            status = "Lista actualizada automáticamente · ${content.first.size} canales"
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Si la red o el proveedor falla, conservar la lista que ya funciona y reintentar.
+                }
+            }
+        }
+    }
+
     // Configuración remota de publicidad administrada desde el panel.
     LaunchedEffect(authenticated) {
         if (authenticated) { while (true) { try { val latest = withContext(Dispatchers.IO) { fetchTvAdConfig() }; adConfig = latest; if (!latest.enabled) showAd = false } catch (_: Exception) { }; delay(60 * 1000L) } }
@@ -1597,20 +1641,20 @@ private fun loadM3uContent(address: String): Pair<List<Channel>, List<CatalogIte
 }
 
 private fun downloadM3uCatalog(address: String): Pair<List<Channel>, List<CatalogItem>> {
-    val connection = URL(address).openConnection() as HttpURLConnection
-    connection.connectTimeout = 20000
-    connection.readTimeout = 30000
-    connection.instanceFollowRedirects = true
-    connection.setRequestProperty("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
-    connection.setRequestProperty("Accept", "*/*")
-    return try {
-        val code = connection.responseCode
-        if (code !in 200..299) error("El servidor respondió HTTP $code")
+    // Usar el mismo cliente DNS resiliente que el inicio de sesión. Antes esta
+    // descarga usaba URL.openConnection(), que ignoraba el respaldo DNS-over-HTTPS.
+    val request = Request.Builder().url(address)
+        .header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
+        .header("Accept", "*/*")
+        .build()
+    return ResilientHttp.client.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) error("El servidor respondió HTTP ${response.code}")
+        val body = response.body ?: error("El servidor devolvió una lista vacía.")
         val live = mutableListOf<Channel>()
         val vod = mutableListOf<CatalogItem>()
         var name = "Canal"
         var group = "Canales"
-        connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+        body.charStream().buffered().use { reader ->
             while (true) {
                 val raw = reader.readLine() ?: break
                 val line = raw.trim()
@@ -1632,8 +1676,6 @@ private fun downloadM3uCatalog(address: String): Pair<List<Channel>, List<Catalo
             }
         }
         live to vod
-    } finally {
-        connection.disconnect()
     }
 }
 
@@ -1643,19 +1685,18 @@ private fun loadProfileChannels(profile: PlaylistProfile): List<Channel> =
 // Lee la lista M3U línea por línea para evitar cargar archivos gigantes completos
 // en memoria, algo que puede cerrar la app en TV Box con poca RAM.
 private fun downloadM3uChannels(address: String): List<Channel> {
-    val connection = URL(address).openConnection() as HttpURLConnection
-    connection.connectTimeout = 20000
-    connection.readTimeout = 30000
-    connection.instanceFollowRedirects = true
-    connection.setRequestProperty("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
-    connection.setRequestProperty("Accept", "*/*")
-    return try {
-        val code = connection.responseCode
-        if (code !in 200..299) error("El servidor respondió HTTP $code")
+    // Mantener DNS normal + respaldo DNS-over-HTTPS también al descargar canales.
+    val request = Request.Builder().url(address)
+        .header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
+        .header("Accept", "*/*")
+        .build()
+    return ResilientHttp.client.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) error("El servidor respondió HTTP ${response.code}")
+        val body = response.body ?: error("El servidor devolvió una lista vacía.")
         val result = mutableListOf<Channel>()
         var name = "Canal"
         var group = "Canales"
-        connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+        body.charStream().buffered().use { reader ->
             while (true) {
                 val raw = reader.readLine() ?: break
                 val line = raw.trim()
@@ -1671,8 +1712,6 @@ private fun downloadM3uChannels(address: String): List<Channel> {
             }
         }
         result
-    } finally {
-        connection.disconnect()
     }
 }
 
