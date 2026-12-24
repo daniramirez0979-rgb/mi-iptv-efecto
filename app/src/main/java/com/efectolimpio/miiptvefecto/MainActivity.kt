@@ -391,7 +391,6 @@ fun MiIptvApp() {
                     }
                 } catch (e: CustomerAuthException) {
                     if (e.httpCode == 401 || e.httpCode == 403) {
-                        player.stop()
                         selected = null
                         channels = emptyList()
                         authenticated = false
