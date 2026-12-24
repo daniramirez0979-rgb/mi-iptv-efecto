@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.content.Intent
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import java.io.IOException
 import java.io.File
 import java.io.FileOutputStream
 import android.content.pm.ActivityInfo
@@ -114,9 +115,35 @@ private object ResilientHttp {
                     }
                 }
             })
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(35, TimeUnit.SECONDS)
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .build()
+    }
+
+    /**
+     * Reintenta cortes transitorios (incluido Connection reset) al abrir la
+     * conexión o al recibir el cuerpo. Las respuestas HTTP no se ocultan.
+     */
+    fun executeText(request: Request): Pair<Int, String> {
+        var lastError: IOException? = null
+        for (attempt in 1..3) {
+            try {
+                return client.newCall(request).execute().use { response ->
+                    response.code to (response.body?.string() ?: "")
+                }
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt < 3) {
+                    try { Thread.sleep(700L * attempt) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw IOException("Se interrumpió la conexión.", e)
+                    }
+                }
+            }
+        }
+        throw IOException("No se pudo completar la descarga después de 3 intentos: ${lastError?.message ?: "error de conexión"}", lastError)
     }
 
     fun request(
@@ -132,9 +159,7 @@ private object ResilientHttp {
         } else {
             builder.get().build()
         }
-        return client.newCall(request).execute().use { response ->
-            response.code to (response.body?.string() ?: "")
-        }
+        return executeText(request)
     }
 }
 
@@ -1259,6 +1284,7 @@ fun MiIptvApp() {
                                 require(loaded.isNotEmpty()) { "El servicio no tiene listas configuradas." }
                                 var loadedChannels = emptyList<Channel>()
                                 var active: PlaylistProfile? = null
+                                var lastPlaylistError: Exception? = null
                                 for (profile in loaded) {
                                     try {
                                         val candidate = withContext(Dispatchers.IO) { loadProfileContent(profile) }
@@ -1269,9 +1295,18 @@ fun MiIptvApp() {
                                             active = profile
                                             break
                                         }
-                                    } catch (_: Exception) { }
+                                        lastPlaylistError = IllegalStateException("La lista principal respondió vacía.")
+                                    } catch (e: Exception) {
+                                        lastPlaylistError = e
+                                    }
                                 }
-                                require(active != null && loadedChannels.isNotEmpty()) { "No se pudo cargar ninguna lista. Probá más tarde o contactá al administrador." }
+                                if (active == null || loadedChannels.isEmpty()) {
+                                    throw IllegalStateException(
+                                        "No se pudo cargar ninguna lista. " +
+                                            (lastPlaylistError?.message ?: "El proveedor no entregó canales.") +
+                                            " Se reintentó la conexión automáticamente."
+                                    )
+                                }
                                 customerUsername = user
                                 customerPassword = pass
                                 if (rememberCustomerLogin && secureStorageAvailable) {
@@ -1576,11 +1611,9 @@ private fun downloadText(address: String): String {
         .header("Accept", "*/*")
         .header("Cache-Control", "no-cache")
         .build()
-    return ResilientHttp.client.newCall(request).execute().use { response ->
-        if (!response.isSuccessful) error("El servidor respondió HTTP ${response.code}")
-        val body = response.body ?: error("El servidor devolvió una respuesta vacía.")
-        body.string().removePrefix("\uFEFF")
-    }
+    val (code, body) = ResilientHttp.executeText(request)
+    if (code !in 200..299) error("El servidor respondió HTTP $code")
+    body.removePrefix("\uFEFF")
 }
 
 private fun normalizeChannelName(name: String): String = name.lowercase().replace(Regex("[^a-z0-9áéíóúüñ]"), "").trim()
@@ -1641,78 +1674,51 @@ private fun loadM3uContent(address: String): Pair<List<Channel>, List<CatalogIte
 }
 
 private fun downloadM3uCatalog(address: String): Pair<List<Channel>, List<CatalogItem>> {
-    // Usar el mismo cliente DNS resiliente que el inicio de sesión. Antes esta
-    // descarga usaba URL.openConnection(), que ignoraba el respaldo DNS-over-HTTPS.
+    // Descarga completa con reintentos ante cortes de conexión del proveedor.
     val request = Request.Builder().url(address)
         .header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
         .header("Accept", "*/*")
+        .header("Cache-Control", "no-cache")
         .build()
-    return ResilientHttp.client.newCall(request).execute().use { response ->
-        if (!response.isSuccessful) error("El servidor respondió HTTP ${response.code}")
-        val body = response.body ?: error("El servidor devolvió una lista vacía.")
-        val live = mutableListOf<Channel>()
-        val vod = mutableListOf<CatalogItem>()
-        var name = "Canal"
-        var group = "Canales"
-        body.charStream().buffered().use { reader ->
-            while (true) {
-                val raw = reader.readLine() ?: break
-                val line = raw.trim()
-                if (line.startsWith("#EXTINF", true)) {
-                    name = line.substringAfterLast(',').trim().ifBlank { "Contenido" }
-                    group = Regex("""group-title="([^"]*)"""").find(line)?.groupValues?.get(1) ?: "Sin categoría"
-                } else if (line.isNotBlank() && !line.startsWith("#") &&
-                    (line.startsWith("http://") || line.startsWith("https://"))) {
-                    if (isLivePlaylistEntry(group, line)) {
-                        live.add(Channel(name, line, group))
-                    } else {
-                        val path = line.substringBefore('?').substringBefore('#')
-                        val ext = path.substringAfterLast('.', "mp4").ifBlank { "mp4" }
-                        vod.add(CatalogItem(id = line, name = name, category = group, extension = ext, url = line))
-                    }
-                    name = "Canal"
-                    group = "Canales"
-                }
-            }
-        }
-        live to vod
-    }
+    val (httpCode, bodyText) = ResilientHttp.executeText(request)
+    if (httpCode !in 200..299) error("El servidor respondió HTTP $httpCode")
+    if (bodyText.isBlank()) error("El servidor devolvió una lista vacía.")
+    return parseM3uCatalog(bodyText)
 }
-
 private fun loadProfileChannels(profile: PlaylistProfile): List<Channel> =
     loadProfileContent(profile).first
 
 // Lee la lista M3U línea por línea para evitar cargar archivos gigantes completos
 // en memoria, algo que puede cerrar la app en TV Box con poca RAM.
 private fun downloadM3uChannels(address: String): List<Channel> {
-    // Mantener DNS normal + respaldo DNS-over-HTTPS también al descargar canales.
+    // Descarga completa con reintentos ante cortes de conexión del proveedor.
     val request = Request.Builder().url(address)
         .header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
         .header("Accept", "*/*")
+        .header("Cache-Control", "no-cache")
         .build()
-    return ResilientHttp.client.newCall(request).execute().use { response ->
-        if (!response.isSuccessful) error("El servidor respondió HTTP ${response.code}")
-        val body = response.body ?: error("El servidor devolvió una lista vacía.")
-        val result = mutableListOf<Channel>()
-        var name = "Canal"
-        var group = "Canales"
-        body.charStream().buffered().use { reader ->
-            while (true) {
-                val raw = reader.readLine() ?: break
-                val line = raw.trim()
-                if (line.startsWith("#EXTINF", true)) {
-                    name = line.substringAfterLast(',').trim().ifBlank { "Canal" }
-                    group = Regex("""group-title="([^"]*)"""").find(line)?.groupValues?.get(1) ?: "Canales"
-                } else if (line.isNotBlank() && !line.startsWith("#") &&
-                    (line.startsWith("http://") || line.startsWith("https://"))) {
-                    if (isLivePlaylistEntry(group, line)) result.add(Channel(name, line, group))
-                    name = "Canal"
-                    group = "Canales"
-                }
-            }
+    val (httpCode, bodyText) = ResilientHttp.executeText(request)
+    if (httpCode !in 200..299) error("El servidor respondió HTTP $httpCode")
+    if (bodyText.isBlank()) error("El servidor devolvió una lista vacía.")
+    return parseM3uChannels(bodyText)
+}
+private fun parseM3uChannels(text: String): List<Channel> {
+    val result = mutableListOf<Channel>()
+    var name = "Canal"
+    var group = "Canales"
+    text.lineSequence().forEach { raw ->
+        val line = raw.trim()
+        if (line.startsWith("#EXTINF", true)) {
+            name = line.substringAfterLast(',').trim().ifBlank { "Canal" }
+            group = Regex("""group-title="([^"]*)"""").find(line)?.groupValues?.get(1) ?: "Canales"
+        } else if (line.isNotBlank() && !line.startsWith("#") &&
+            (line.startsWith("http://") || line.startsWith("https://"))) {
+            if (isLivePlaylistEntry(group, line)) result.add(Channel(name, line, group))
+            name = "Canal"
+            group = "Canales"
         }
-        result
     }
+    return result
 }
 
 // Divide una lista M3U en TV en vivo y películas. Conserva el enlace VOD original.
