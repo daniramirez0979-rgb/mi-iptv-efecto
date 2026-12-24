@@ -1598,17 +1598,19 @@ private fun customerLogin(username: String, password: String, deviceId: String, 
 }
 
 private fun downloadText(address: String): String {
-    val connection = URL(address).openConnection() as HttpURLConnection
-    connection.connectTimeout = 20000
-    connection.readTimeout = 30000
-    connection.instanceFollowRedirects = true
-    connection.setRequestProperty("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
-    connection.setRequestProperty("Accept", "*/*")
-    return try {
-        val code = connection.responseCode
-        if (code !in 200..299) error("El servidor respondió HTTP $code")
-        connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().removePrefix("\uFEFF") }
-    } finally { connection.disconnect() }
+    // Todas las descargas del proveedor usan el mismo cliente con DNS resiliente.
+    // URL.openConnection() omitía el respaldo DNS-over-HTTPS y hacía fallar
+    // la consulta Xtream aunque el acceso a Supabase funcionara.
+    val request = Request.Builder().url(address)
+        .header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
+        .header("Accept", "*/*")
+        .header("Cache-Control", "no-cache")
+        .build()
+    return ResilientHttp.client.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) error("El servidor respondió HTTP ${response.code}")
+        val body = response.body ?: error("El servidor devolvió una respuesta vacía.")
+        body.string().removePrefix("\uFEFF")
+    }
 }
 
 private fun normalizeChannelName(name: String): String = name.lowercase().replace(Regex("[^a-z0-9áéíóúüñ]"), "").trim()
