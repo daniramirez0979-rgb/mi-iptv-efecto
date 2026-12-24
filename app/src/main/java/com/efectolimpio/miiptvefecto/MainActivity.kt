@@ -1629,15 +1629,43 @@ private fun loadProfileContent(profile: PlaylistProfile): Pair<List<Channel>, Li
 }
 
 private fun loadM3uContent(address: String): Pair<List<Channel>, List<CatalogItem>> {
-    // Procesa la lista línea por línea: evita guardar una M3U completa en RAM,
-    // algo especialmente importante en Android TV y listas con miles de entradas.
-    val parsed = downloadM3uCatalog(address)
-    // Algunas listas M3U publican solo TV aunque el enlace incluya credenciales Xtream.
-    // En ese caso recuperamos VOD desde la API para que Películas no quede vacía.
-    if (parsed.second.isNotEmpty()) return parsed
-    val access = providerAccess(address) ?: return parsed
-    val vodJson = providerCatalog(address, "get_vod_streams")
-    return parsed.first to parseCatalog(vodJson)
+    // El panel administra una URL M3U Plus. Algunos proveedores dejan de entregar
+    // el archivo M3U, o lo devuelven vacío, aunque su API Xtream siga funcionando.
+    // Primero intentamos M3U; si no trae TV, usamos las credenciales de ESA misma
+    // URL para consultar los canales en vivo por player_api.php.
+    val access = providerAccess(address)
+    val parsed = try {
+        downloadM3uCatalog(address)
+    } catch (m3uError: Exception) {
+        if (access == null) throw m3uError
+        emptyList<Channel>() to emptyList<CatalogItem>()
+    }
+
+    if (parsed.first.isNotEmpty()) {
+        if (parsed.second.isNotEmpty() || access == null) return parsed
+        val vod = try {
+            parseCatalog(providerCatalog(address, "get_vod_streams"))
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return parsed.first to vod
+    }
+
+    if (access == null) return parsed
+
+    val credentials = "username=${Uri.encode(access.username)}&password=${Uri.encode(access.password)}"
+    val liveUrl = "${access.host}/player_api.php?${credentials}&action=get_live_streams"
+    val live = parseXtream(downloadText(liveUrl), access.host, access.username, access.password)
+    val vod = if (parsed.second.isNotEmpty()) parsed.second else try {
+        parseCatalog(providerCatalog(address, "get_vod_streams"))
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    if (live.isEmpty() && vod.isEmpty()) {
+        error("El proveedor respondió, pero no entregó canales de TV.")
+    }
+    return live to vod
 }
 
 private fun downloadM3uCatalog(address: String): Pair<List<Channel>, List<CatalogItem>> {
