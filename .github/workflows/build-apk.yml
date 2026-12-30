@@ -184,7 +184,7 @@ jobs:
           echo "Versión visible: $NEW_VERSION"
           echo "Certificado APK SHA-256: $NEW_CERT"
           echo "Certificado clave permanente SHA-256: $KEY_CERT"
-          if [ "$SIGNING_READY" = "true" ] && [ "$NEW_PACKAGE" = "com.efectolimpio.miiptvefecto.nueva3" ] && [ "$NEW_VERSION" = "2.19" ] && [ -n "$KEY_CERT" ] && [ "$NEW_CERT" = "$KEY_CERT" ]; then
+          if [ "$SIGNING_READY" = "true" ] && [ "$NEW_PACKAGE" = "com.efectolimpio.miiptvefecto.nueva3" ] && [ "$NEW_VERSION" = "2.21" ] && [ -n "$KEY_CERT" ] && [ "$NEW_CERT" = "$KEY_CERT" ]; then
             echo "UPDATE_COMPATIBLE=true" >> "$GITHUB_ENV"
             echo "Identidad y versión nueva verificadas."
           else
