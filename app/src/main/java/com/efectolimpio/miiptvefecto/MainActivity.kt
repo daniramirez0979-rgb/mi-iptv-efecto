@@ -261,7 +261,11 @@ fun MiIptvApp() {
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
-        } catch (_: Exception) { null }
+        } catch (_: Exception) {
+            // Si falla el almacén independiente, reutilizar solo el almacén general
+            // cuando también está cifrado. Nunca guardar credenciales en texto plano.
+            if (secureStorageAvailable) securePrefs else null
+        }
     }
 
     val installationDeviceId = remember(securePrefs) {
