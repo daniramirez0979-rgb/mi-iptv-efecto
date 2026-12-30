@@ -227,6 +227,14 @@ private fun argentineChannelsInPlaylistOrder(source: List<Channel>): List<Channe
 
 
 class MainActivity : ComponentActivity() {
+    // Intercepta OK antes de que PlayerView o sus controles internos consuman la tecla.
+    var onTvMediaKey: ((android.view.KeyEvent) -> Boolean)? = null
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (onTvMediaKey?.invoke(event) == true) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { MiIptvApp() }
@@ -508,12 +516,40 @@ fun MiIptvApp() {
             .setSeekForwardIncrementMs(10000)
             .build()
     }
+    var moviePlayerView by remember { mutableStateOf<PlayerView?>(null) }
     // El foco del control remoto debe permanecer en el reproductor; los valores
     // actualizados se leen desde el listener sin reinstalarlo en cada recomposición.
     val latestPlayingMovie by rememberUpdatedState(playingMovie)
     val latestFullscreen by rememberUpdatedState(isFullscreen)
     val latestChannels by rememberUpdatedState(channels)
     val latestSelectedUrl by rememberUpdatedState(selected?.url)
+
+    // El OK se captura en la Activity: PlayerView puede perder el foco cuando
+    // oculta su barra automática, pero la Activity sigue recibiendo el mando.
+    val tvActivity = remember(context) {
+        var current: android.content.Context? = context
+        while (current != null && current !is MainActivity) {
+            current = if (current is android.content.ContextWrapper) current.baseContext else null
+        }
+        current as? MainActivity
+    }
+    DisposableEffect(tvActivity, player) {
+        tvActivity?.onTvMediaKey = { event ->
+            val isOk = event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                event.keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
+                event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+            if (!latestPlayingMovie || !isOk) {
+                false
+            } else {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    moviePlayerView?.showController()
+                    if (player.playWhenReady) player.pause() else player.play()
+                }
+                true
+            }
+        }
+        onDispose { tvActivity?.onTvMediaKey = null }
+    }
 
     // Mantener activa la ventana y la vista Compose mientras hay contenido seleccionado.
     // LocalView evita depender de que LocalContext sea directamente una Activity envuelta.
@@ -820,6 +856,7 @@ fun MiIptvApp() {
                     ) {
                         AndroidView(factory = { ctx ->
                             PlayerView(ctx).apply {
+                                moviePlayerView = this
                                 this.player = activePlayer
                                 useController = true
                                 isFocusable = true
@@ -875,6 +912,7 @@ fun MiIptvApp() {
                                 post { requestFocus() }
                             }
                         }, update = { view ->
+                            moviePlayerView = view
                             view.resizeMode = if (isFullscreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                             view.useController = true
                         }, modifier = if (!isFullscreen && !playingMovie && channels.isNotEmpty())
