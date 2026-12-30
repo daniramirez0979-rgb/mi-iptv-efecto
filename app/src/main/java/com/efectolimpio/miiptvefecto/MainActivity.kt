@@ -542,7 +542,10 @@ fun MiIptvApp() {
             // del reproductor. Si el foco está en un control Compose (por ejemplo,
             // Pantalla completa), dejar que ese control reciba el OK normalmente.
             val playerHasFocus = moviePlayerView?.hasFocus() == true
-            if (!latestPlayingMovie || !isOk || !playerHasFocus) {
+            // En ventana chica el OK debe quedar para los controles Compose
+            // (incluido Pantalla completa). La captura global solo se activa
+            // cuando el video ya está en pantalla completa.
+            if (!latestPlayingMovie || !latestFullscreen || !isOk || !playerHasFocus) {
                 false
             } else {
                 if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
