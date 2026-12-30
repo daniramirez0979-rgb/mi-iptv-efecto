@@ -836,7 +836,8 @@ fun MiIptvApp() {
                                     }
                                 } else false
                             }
-                            if (isFullscreen) view.requestFocus()
+                            // El mando debe entregar OK al reproductor tanto en películas como en canales a pantalla completa.
+                            if (isFullscreen || playingMovie) view.requestFocus()
                         }, modifier = if (!isFullscreen && !playingMovie && channels.isNotEmpty())
                             Modifier.fillMaxHeight().fillMaxWidth(0.68f).align(Alignment.CenterEnd)
                             else Modifier.fillMaxSize())
