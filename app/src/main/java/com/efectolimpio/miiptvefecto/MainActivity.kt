@@ -506,6 +506,13 @@ fun MiIptvApp() {
             .setSeekForwardIncrementMs(10000)
             .build()
     }
+    // El foco del control remoto debe permanecer en el reproductor; los valores
+    // actualizados se leen desde el listener sin reinstalarlo en cada recomposición.
+    val latestPlayingMovie by rememberUpdatedState(playingMovie)
+    val latestFullscreen by rememberUpdatedState(isFullscreen)
+    val latestChannels by rememberUpdatedState(channels)
+    val latestSelectedUrl by rememberUpdatedState(selected?.url)
+
     // La Activity declara configChanges para conservar sesión y reproductor al girar.
     LaunchedEffect(isFullscreen) {
         val activity = context as? android.app.Activity
@@ -799,45 +806,61 @@ fun MiIptvApp() {
                             PlayerView(ctx).apply {
                                 this.player = activePlayer
                                 useController = true
+                                isFocusable = true
+                                isFocusableInTouchMode = true
                                 resizeMode = if (isFullscreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                                // El listener se instala una sola vez. No pedir foco en update:
+                                // hacerlo en cada recomposición roba el foco de los botones del control remoto.
+                                setOnKeyListener { _, keyCode, event ->
+                                    if (event.action != android.view.KeyEvent.ACTION_DOWN) {
+                                        false
+                                    } else if (latestPlayingMovie &&
+                                        (keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                                         keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
+                                         keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                                        showController()
+                                        if (activePlayer.playWhenReady) activePlayer.pause() else activePlayer.play()
+                                        true
+                                    } else if (latestPlayingMovie &&
+                                        (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT ||
+                                         keyCode == android.view.KeyEvent.KEYCODE_MEDIA_REWIND)) {
+                                        showController()
+                                        activePlayer.seekTo((activePlayer.currentPosition - activePlayer.seekBackIncrementMs).coerceAtLeast(0L))
+                                        true
+                                    } else if (latestPlayingMovie &&
+                                        (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
+                                         keyCode == android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)) {
+                                        showController()
+                                        val target = activePlayer.currentPosition + activePlayer.seekForwardIncrementMs
+                                        val duration = activePlayer.duration
+                                        activePlayer.seekTo(if (duration > 0L) target.coerceAtMost(duration) else target)
+                                        true
+                                    } else if (latestFullscreen && !latestPlayingMovie) {
+                                        val index = latestChannels.indexOfFirst { it.url == latestSelectedUrl }
+                                        when (keyCode) {
+                                            android.view.KeyEvent.KEYCODE_DPAD_UP,
+                                            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                                            android.view.KeyEvent.KEYCODE_CHANNEL_UP -> {
+                                                if (index >= 0 && index < latestChannels.lastIndex) selected = latestChannels[index + 1]
+                                                true
+                                            }
+                                            android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+                                            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+                                            android.view.KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                                                if (index > 0) selected = latestChannels[index - 1]
+                                                true
+                                            }
+                                            else -> false
+                                        }
+                                    } else false
+                                }
+                                // Foco inicial una sola vez; luego PlayerView y sus controles lo administran.
+                                post { requestFocus() }
                             }
                         }, update = { view ->
                             view.resizeMode = if (isFullscreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                             view.useController = true
-                            // Intercepta las teclas en PlayerView antes de que el reproductor las consuma.
-                            view.isFocusable = true
-                            view.isFocusableInTouchMode = true
-                            view.setOnKeyListener { _, keyCode, event ->
-                                if (event.action == android.view.KeyEvent.ACTION_DOWN && playingMovie &&
-                                    (keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-                                     keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
-                                     keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) {
-                                    // En películas, OK debe mostrar los controles y alternar pausa/reproducción.
-                                    view.showController()
-                                    if (activePlayer.isPlaying) activePlayer.pause() else activePlayer.play()
-                                    true
-                                } else if (event.action == android.view.KeyEvent.ACTION_DOWN && isFullscreen && !playingMovie) {
-                                    val index = channels.indexOfFirst { it.url == selected?.url }
-                                    when (keyCode) {
-                                        android.view.KeyEvent.KEYCODE_DPAD_UP,
-                                        android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
-                                        android.view.KeyEvent.KEYCODE_CHANNEL_UP -> {
-                                            if (index >= 0 && index < channels.lastIndex) selected = channels[index + 1]
-                                            true
-                                        }
-                                        android.view.KeyEvent.KEYCODE_DPAD_DOWN,
-                                        android.view.KeyEvent.KEYCODE_DPAD_LEFT,
-                                        android.view.KeyEvent.KEYCODE_CHANNEL_DOWN -> {
-                                            if (index > 0) selected = channels[index - 1]
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                } else false
-                            }
-                            // El mando debe entregar OK al reproductor tanto en películas como en canales a pantalla completa.
-                            if (isFullscreen || playingMovie) view.requestFocus()
                         }, modifier = if (!isFullscreen && !playingMovie && channels.isNotEmpty())
                             Modifier.fillMaxHeight().fillMaxWidth(0.68f).align(Alignment.CenterEnd)
                             else Modifier.fillMaxSize())
