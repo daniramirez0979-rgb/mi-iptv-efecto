@@ -805,6 +805,30 @@ fun MiIptvApp() {
                         }, update = { view ->
                             view.resizeMode = if (isFullscreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                             view.useController = true
+                            // Intercepta las teclas en PlayerView antes de que el reproductor las consuma.
+                            view.isFocusable = true
+                            view.isFocusableInTouchMode = true
+                            view.setOnKeyListener { _, keyCode, event ->
+                                if (event.action == android.view.KeyEvent.ACTION_DOWN && isFullscreen && !playingMovie) {
+                                    val index = channels.indexOfFirst { it.url == selected?.url }
+                                    when (keyCode) {
+                                        android.view.KeyEvent.KEYCODE_DPAD_UP,
+                                        android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                                        android.view.KeyEvent.KEYCODE_CHANNEL_UP -> {
+                                            if (index >= 0 && index < channels.lastIndex) selected = channels[index + 1]
+                                            true
+                                        }
+                                        android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+                                        android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+                                        android.view.KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                                            if (index > 0) selected = channels[index - 1]
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                } else false
+                            }
+                            if (isFullscreen) view.requestFocus()
                         }, modifier = if (!isFullscreen && !playingMovie && channels.isNotEmpty())
                             Modifier.fillMaxHeight().fillMaxWidth(0.68f).align(Alignment.CenterEnd)
                             else Modifier.fillMaxSize())
