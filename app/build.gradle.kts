@@ -10,8 +10,8 @@ android {
         applicationId = "com.efectolimpio.miiptvefecto.nueva3"
         minSdk = 23
         targetSdk = 35
-        versionCode = 570
-        versionName = "2.22"
+        versionCode = 571
+        versionName = "2.23"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
