@@ -94,7 +94,7 @@ async function loadUsers(){
   $("users").innerHTML=items.length?items.map(u=>{
    const active=u.active&&new Date(u.expires_at)>new Date();
    const device=u.device_id?('Dispositivo: '+esc(u.device_label||u.device_id)+(u.device_registered_at?' · '+new Date(u.device_registered_at).toLocaleString("es-AR"):"")):"Sin dispositivo vinculado";
-   return '<div class="user"><div><b>'+esc(u.username)+'</b><div class="muted">Vence: '+new Date(u.expires_at).toLocaleDateString("es-AR")+'</div><div class="muted">'+device+'</div><span class="status '+(active?"":"off")+'">'+(active?"ACTIVO":(u.active?"VENCIDO":"BAJA"))+'</span></div><div class="actions">'+'<button onclick="renewUser(\''+u.id+'\',\''+esc(u.username)+'\')">Renovar días</button>'+ '<button onclick="releaseDevice(\''+u.id+'\')">Liberar dispositivo</button>'+'<button class="'+(u.active?"danger":"")+'" onclick="toggleUser(\''+u.id+'\','+(!u.active)+')">'+(u.active?"Dar de baja":"Reactivar")+'</button><button class="danger" onclick="deleteUser(\''+u.id+'\')">Eliminar</button></div></div>';
+   return '<div class="user"><div><b>'+esc(u.username)+'</b><div class="muted">Vence: '+new Date(u.expires_at).toLocaleDateString("es-AR")+'</div><div class="muted">'+device+'</div><span class="status '+(active?"":"off")+'">'+(active?"ACTIVO":(u.active?"VENCIDO":"BAJA"))+'</span></div><div class="actions">'+'<button onclick="renewUser(\''+u.id+'\',\''+esc(u.username)+'\')">Renovar días</button>'+ '<button onclick="setPassword(\\''+u.id+'\\')">Cambiar contraseña</button>'+ '<button onclick="releaseDevice(\''+u.id+'\')">Liberar dispositivo</button>'+'<button class="'+(u.active?"danger":"")+'" onclick="toggleUser(\''+u.id+'\','+(!u.active)+')">'+(u.active?"Dar de baja":"Reactivar")+'</button><button class="danger" onclick="deleteUser(\''+u.id+'\')">Eliminar</button></div></div>';
   }).join(""):'<div class="empty">Todavía no hay usuarios.</div>';
  }catch(e){$("users").innerHTML='<div class="empty">Error al cargar: '+esc(e.message)+'</div>'}
 }
@@ -106,6 +106,14 @@ window.renewUser=async(id,username)=>{
  if(!confirm("Se agregarán "+days+" días a la fecha de vencimiento de "+username+". ¿Confirmás?"))return;
  try{const r=await call("renew",{id,days});await loadUsers();alert("Renovación realizada. Nuevo vencimiento: "+new Date(r.expires_at).toLocaleDateString("es-AR"))}
  catch(e){alert("No se pudo renovar: "+e.message)}
+};
+window.setPassword=async id=>{
+ const password=prompt("Ingresá la nueva contraseña (mínimo 6 caracteres):");
+ if(password===null)return;
+ if(password.length<6||password.length>128){alert("La contraseña debe tener entre 6 y 128 caracteres.");return}
+ if(!confirm("¿Guardar la nueva contraseña y comprobarla con el mismo sistema de acceso que usa la APK?"))return;
+ try{const r=await call("set_password",{id,password});if(!r.verified)throw Error("La contraseña no fue verificada.");await loadUsers();alert("Contraseña guardada y verificada correctamente.");}
+ catch(e){alert("No se pudo cambiar la contraseña: "+e.message)}
 };
 window.releaseDevice=async id=>{if(!confirm("¿Liberar el dispositivo de este usuario? La cuenta seguirá activa y no se eliminará."))return;try{await call("release_device",{id});await loadUsers();alert("Dispositivo liberado correctamente.")}catch(e){alert("No se pudo liberar: "+e.message)}};
 window.toggleUser=async(id,active)=>{try{await call("status",{id,active});loadUsers()}catch(e){alert(e.message)}};
