@@ -250,6 +250,20 @@ fun MiIptvApp() {
             context.getSharedPreferences("mi_iptv_efecto_safe_fallback", android.content.Context.MODE_PRIVATE) to false
         }
     }
+    // Credenciales del cliente en un almacén cifrado independiente del resto de ajustes.
+    // Así, una clave dañada de preferencias generales no desactiva "Recordar acceso".
+    val customerLoginPrefs: SharedPreferences? = remember {
+        try {
+            val customerMasterKey = MasterKey.Builder(context, "efecto_tv_customer_login_master_key")
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+            EncryptedSharedPreferences.create(
+                context, "efecto_tv_customer_login_secure", customerMasterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        } catch (_: Exception) { null }
+    }
+
     val installationDeviceId = remember(securePrefs) {
         safePrefString(securePrefs, "installation_device_id", "").ifBlank {
             java.util.UUID.randomUUID().toString().also { id ->
@@ -351,10 +365,10 @@ fun MiIptvApp() {
         } catch (_: Exception) { emptyList() }
         activeProfileId = safePrefString(securePrefs, "active_profile")
         autoBackup = safePrefBoolean(securePrefs, "auto_backup", true)
-        rememberCustomerLogin = secureStorageAvailable && safePrefBoolean(securePrefs, "remember_customer_login", false)
+        rememberCustomerLogin = try { customerLoginPrefs?.getBoolean("remember_customer_login", false) == true } catch (_: Exception) { false }
         if (rememberCustomerLogin) {
-            customerUsername = safePrefString(securePrefs, "customer_username")
-            customerPassword = safePrefString(securePrefs, "customer_password")
+            customerUsername = try { customerLoginPrefs?.getString("customer_username", "") ?: "" } catch (_: Exception) { "" }
+            customerPassword = try { customerLoginPrefs?.getString("customer_password", "") ?: "" } catch (_: Exception) { "" }
         }
         prefsLoaded = true
     }
@@ -1260,16 +1274,30 @@ fun MiIptvApp() {
                     savedPassword = customerPassword,
                     rememberLogin = rememberCustomerLogin,
                     onRememberLoginChange = { enabled ->
-                        rememberCustomerLogin = enabled
-                        if (enabled) {
-                            safePrefWrite { securePrefs.edit().putBoolean("remember_customer_login", true).apply() }
+                        val loginPrefs = customerLoginPrefs
+                        if (enabled && loginPrefs == null) {
+                            rememberCustomerLogin = false
+                            loginError = "No se pudo inicializar el almacenamiento cifrado. Cerrá y abrí la app para reintentar."
                         } else {
-                            safePrefWrite {
-                                securePrefs.edit().putBoolean("remember_customer_login", false)
-                                    .remove("customer_username").remove("customer_password").apply()
+                            try {
+                                if (enabled) {
+                                    val saved = loginPrefs!!.edit().putBoolean("remember_customer_login", true).commit()
+                                    if (!saved) error("No se pudieron guardar las preferencias seguras.")
+                                    rememberCustomerLogin = true
+                                    loginError = ""
+                                } else {
+                                    val saved = loginPrefs!!.edit().putBoolean("remember_customer_login", false)
+                                        .remove("customer_username").remove("customer_password").commit()
+                                    if (!saved) error("No se pudieron borrar las credenciales guardadas.")
+                                    rememberCustomerLogin = false
+                                    customerUsername = ""
+                                    customerPassword = ""
+                                    loginError = ""
+                                }
+                            } catch (e: Exception) {
+                                rememberCustomerLogin = false
+                                loginError = "Error en almacenamiento seguro: ${e.message ?: "no se pudo guardar"}"
                             }
-                            customerUsername = ""
-                            customerPassword = ""
                         }
                     },
                     onLogin = { user, pass ->
@@ -1277,6 +1305,17 @@ fun MiIptvApp() {
                             loginBusy = true
                             loginError = ""
                             try {
+                                // Guardar al enviar el formulario, no después del login exitoso:
+                                // si hay un corte o un error de red, el usuario no pierde lo escrito.
+                                if (rememberCustomerLogin) {
+                                    val loginPrefs = customerLoginPrefs ?: error("El almacenamiento cifrado no está disponible; no se guardaron las credenciales.")
+                                    val saved = loginPrefs.edit()
+                                        .putBoolean("remember_customer_login", true)
+                                        .putString("customer_username", user)
+                                        .putString("customer_password", pass)
+                                        .commit()
+                                    if (!saved) error("No se pudieron guardar las credenciales de forma segura.")
+                                }
                                 val session = withContext(Dispatchers.IO) { customerLogin(user, pass, installationDeviceId, deviceLabel) }
                                 val loaded = session.playlists.mapIndexed { index, address ->
                                     PlaylistProfile("server_$index", if (index == 0) "Lista principal" else "Lista secundaria", "M3U", address)
@@ -1309,13 +1348,6 @@ fun MiIptvApp() {
                                 }
                                 customerUsername = user
                                 customerPassword = pass
-                                if (rememberCustomerLogin && secureStorageAvailable) {
-                                    safePrefWrite {
-                                        securePrefs.edit().putBoolean("remember_customer_login", true)
-                                            .putString("customer_username", user)
-                                            .putString("customer_password", pass).apply()
-                                    }
-                                }
                                 profiles = loaded
                                 activeProfileId = active!!.id
                                 playlistUrl = active!!.address
