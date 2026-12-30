@@ -538,7 +538,11 @@ fun MiIptvApp() {
             val isOk = event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
                 event.keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
                 event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
-            if (!latestPlayingMovie || !isOk) {
+            // Solo convertir OK en pausa/reproducción cuando el foco está dentro
+            // del reproductor. Si el foco está en un control Compose (por ejemplo,
+            // Pantalla completa), dejar que ese control reciba el OK normalmente.
+            val playerHasFocus = moviePlayerView?.hasFocus() == true
+            if (!latestPlayingMovie || !isOk || !playerHasFocus) {
                 false
             } else {
                 if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
