@@ -1715,16 +1715,60 @@ private fun loadM3uContent(address: String): Pair<List<Channel>, List<CatalogIte
 }
 
 private fun downloadM3uCatalog(address: String): Pair<List<Channel>, List<CatalogItem>> {
-    // Descarga completa con reintentos ante cortes de conexión del proveedor.
+    // Procesar por streaming: nunca cargar el archivo M3U completo en RAM.
+    // Limitar los elementos retenidos protege TV Box con memoria reducida.
     val request = Request.Builder().url(address)
         .header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
         .header("Accept", "*/*")
         .header("Cache-Control", "no-cache")
         .build()
-    val (httpCode, bodyText) = ResilientHttp.executeText(request)
-    if (httpCode !in 200..299) error("El servidor respondió HTTP $httpCode")
-    if (bodyText.isBlank()) error("El servidor devolvió una lista vacía.")
-    return parseM3uCatalog(bodyText)
+    val groupRegex = Regex("""group-title="([^"]*)"""")
+    var lastError: java.io.IOException? = null
+    for (attempt in 1..3) {
+        try {
+            return ResilientHttp.client.newCall(request).execute().use { response ->
+                if (response.code !in 200..299) error("El servidor respondió HTTP ${response.code}")
+                val body = response.body ?: error("El servidor devolvió una lista vacía.")
+                val live = ArrayList<Channel>()
+                val vod = ArrayList<CatalogItem>()
+                var name = "Canal"
+                var group = "Canales"
+                body.charStream().buffered().use { reader ->
+                    while (true) {
+                        val raw = reader.readLine() ?: break
+                        if (raw.length > 16384) continue
+                        val line = raw.trim()
+                        if (line.startsWith("#EXTINF", true)) {
+                            name = line.substringAfterLast(',').trim().ifBlank { "Contenido" }
+                            group = groupRegex.find(line)?.groupValues?.get(1) ?: "Sin categoría"
+                        } else if (line.isNotBlank() && !line.startsWith("#") &&
+                            (line.startsWith("http://") || line.startsWith("https://"))) {
+                            if (isLivePlaylistEntry(group, line)) {
+                                if (live.size < 20000) live.add(Channel(name, line, group))
+                            } else if (vod.size < 5000) {
+                                val path = line.substringBefore('?').substringBefore('#')
+                                val ext = path.substringAfterLast('.', "mp4").ifBlank { "mp4" }
+                                vod.add(CatalogItem(id = line, name = name, category = group, extension = ext, url = line))
+                            }
+                            name = "Canal"
+                            group = "Canales"
+                        }
+                    }
+                }
+                if (live.isEmpty() && vod.isEmpty()) error("El servidor devolvió una lista vacía.")
+                live to vod
+            }
+        } catch (e: java.io.IOException) {
+            lastError = e
+            if (attempt < 3) {
+                try { Thread.sleep(700L * attempt) } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw java.io.IOException("Se interrumpió la descarga de la lista.", e)
+                }
+            }
+        }
+    }
+    throw java.io.IOException("No se pudo descargar la lista después de 3 intentos: ${lastError?.message ?: "error de conexión"}", lastError)
 }
 private fun loadProfileChannels(profile: PlaylistProfile): List<Channel> =
     loadProfileContent(profile).first
