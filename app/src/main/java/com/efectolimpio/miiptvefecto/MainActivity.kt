@@ -12,6 +12,7 @@ import java.io.File
 import java.io.FileOutputStream
 import android.content.pm.ActivityInfo
 import android.view.View
+import android.view.WindowManager
 import android.os.Bundle
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -512,6 +513,16 @@ fun MiIptvApp() {
     val latestFullscreen by rememberUpdatedState(isFullscreen)
     val latestChannels by rememberUpdatedState(channels)
     val latestSelectedUrl by rememberUpdatedState(selected?.url)
+
+    // Mantener la pantalla encendida mientras hay contenido reproduciéndose.
+    // Evita que Android TV active el protector/reposo durante una película o canal.
+    DisposableEffect(selected?.url) {
+        val window = (context as? android.app.Activity)?.window
+        if (selected != null) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
 
     // La Activity declara configChanges para conservar sesión y reproductor al girar.
     LaunchedEffect(isFullscreen) {
