@@ -1912,13 +1912,13 @@ private fun providerAccess(address: String): ProviderAccess? {
 }
 
 private fun isLivePlaylistEntry(group: String, url: String): Boolean {
-    val g = group.lowercase()
-    val u = url.lowercase()
-    val vodGroup = listOf("pelicul", "movie", "film", "vod", "serie", "series", "temporada", "episodio", "episode", "anime", "cine")
-        .any { g.contains(it) }
+    // El nombre de la categoría no determina si es VOD: muchos proveedores
+    // agrupan canales lineales de cine dentro de "Películas", "Cine" o "Movies".
+    // Mantener esos canales en CANALES; separar solo enlaces VOD inequívocos.
+    val u = url.lowercase().substringBefore('?')
     val vodPath = listOf("/movie/", "/series/", "/vod/").any { u.contains(it) }
-    val vodFile = listOf(".mkv", ".avi", ".mp4", ".mov", ".wmv").any { u.substringBefore('?').endsWith(it) }
-    return !vodGroup && !vodPath && !vodFile
+    val vodFile = listOf(".mkv", ".avi", ".mp4", ".mov", ".wmv").any { u.endsWith(it) }
+    return !vodPath && !vodFile
 }
 
 private fun parseCatalog(json: String): List<CatalogItem> {
