@@ -435,7 +435,7 @@ fun MiIptvApp() {
                             channels = content.first
                             movies = content.second
                             moviesLoaded = true
-                            selected = previousSelectedUrl?.let { url -> content.first.firstOrNull { it.url == url } }
+                            selected = if (playingMovie) selected else previousSelectedUrl?.let { url -> content.first.firstOrNull { it.url == url } }
                             status = "Lista sincronizada automáticamente · ${content.first.size} canales"
                         }
                     }
