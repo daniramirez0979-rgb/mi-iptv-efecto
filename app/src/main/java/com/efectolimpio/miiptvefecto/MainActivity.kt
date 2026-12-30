@@ -46,6 +46,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -514,13 +515,17 @@ fun MiIptvApp() {
     val latestChannels by rememberUpdatedState(channels)
     val latestSelectedUrl by rememberUpdatedState(selected?.url)
 
-    // Mantener la pantalla encendida mientras hay contenido reproduciéndose.
-    // Evita que Android TV active el protector/reposo durante una película o canal.
+    // Mantener activa la ventana y la vista Compose mientras hay contenido seleccionado.
+    // LocalView evita depender de que LocalContext sea directamente una Activity envuelta.
+    val playbackHostView = LocalView.current
     DisposableEffect(selected?.url) {
-        val window = (context as? android.app.Activity)?.window
-        if (selected != null) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val keepAwake = selected != null
+        playbackHostView.keepScreenOn = keepAwake
+        val activityWindow = (context as? android.app.Activity)?.window
+        if (keepAwake) activityWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            playbackHostView.keepScreenOn = false
+            activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 
