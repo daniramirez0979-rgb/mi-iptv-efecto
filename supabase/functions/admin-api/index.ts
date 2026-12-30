@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type"};
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
- const json=(x,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
+ const json=(x,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...cors,"Content-Type":"application/json"}});
  try{
   const url=Deno.env.get("SUPABASE_URL")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!,key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const auth=req.headers.get("Authorization")||"",userClient=createClient(url,anon,{global:{headers:{Authorization:auth}}});
@@ -42,11 +42,31 @@ Deno.serve(async req=>{
 
   if(a==="create"){
    const username=String(b.username||"").trim(),password=String(b.password||""),days=Number(b.days);
-   if(!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)||password.length<6||!Number.isInteger(days)||days<1||days>3650)return json({error:"Datos inválidos. Usuario 3-32 caracteres, contraseña mínimo 6 y días 1-3650."},400);
-   const {data,error}=await db.from("tv_customers").insert({username,password_hash:"pending",expires_at:new Date(Date.now()+days*86400000).toISOString()}).select("id").single();
+   if(!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)||password.length<6||password.length>128||!Number.isInteger(days)||days<1||days>3650)return json({error:"Datos inválidos. Usuario 3-32 caracteres, contraseña 6-128 y días 1-3650."},400);
+   const {data:playlistSettings,error:playlistError}=await db.from("tv_playlist_settings").select("primary_url").eq("id",1).maybeSingle();
+   if(playlistError)throw playlistError;
+   const assignedPlaylist=String(playlistSettings?.primary_url||"").trim();
+   if(!validUrl(assignedPlaylist)||!assignedPlaylist)return json({error:"Configurá la lista principal antes de crear clientes."},409);
+   const {data,error}=await db.from("tv_customers").insert({username,password_hash:"pending",playlist_url:assignedPlaylist,expires_at:new Date(Date.now()+days*86400000).toISOString()}).select("id").single();
    if(error)return json({error:error.message},400);
    const {error:pe}=await db.rpc("set_customer_password",{p_id:data.id,p_password:password});
-   if(pe){await db.from("tv_customers").delete().eq("id",data.id);return json({error:pe.message},400)}return json({ok:true});
+   if(pe){await db.from("tv_customers").delete().eq("id",data.id);return json({error:pe.message},400)}
+   const {data:check,error:ve}=await db.rpc("verify_customer_login",{p_username:username,p_password:password});
+   const verified=Array.isArray(check)?check[0]:check;
+   if(ve||!verified?.valid){await db.from("tv_customers").delete().eq("id",data.id);return json({error:"La cuenta no superó la comprobación de contraseña y fue revertida. No se creó el usuario."},500)}
+   return json({ok:true,verified:true});
+  }
+  if(a==="set_password"){
+   const id=String(b.id||""),password=String(b.password||"");
+   if(!id||password.length<6||password.length>128)return json({error:"Contraseña inválida. Debe tener entre 6 y 128 caracteres."},400);
+   const {data:customer,error:ce}=await db.from("tv_customers").select("username").eq("id",id).maybeSingle();
+   if(ce)throw ce;if(!customer)return json({error:"No se encontró el usuario."},404);
+   const {error:pe}=await db.rpc("set_customer_password",{p_id:id,p_password:password});
+   if(pe)throw pe;
+   const {data:check,error:ve}=await db.rpc("verify_customer_login",{p_username:customer.username,p_password:password});
+   const verified=Array.isArray(check)?check[0]:check;
+   if(ve||!verified?.valid)return json({error:"La nueva contraseña no superó la verificación del mismo login que usa la APK."},500);
+   return json({ok:true,verified:true});
   }
   if(a==="global_lists"){
    const {data,error}=await db.from("tv_playlist_settings").select("primary_url,secondary_url,updated_at").eq("id",1).maybeSingle();
@@ -83,9 +103,8 @@ Deno.serve(async req=>{
    const current=customer.expires_at?Date.parse(customer.expires_at):0;
    const base=Math.max(Number.isFinite(current)?current:0,Date.now());
    const expires_at=new Date(base+days*86400000).toISOString();
-   const {data:updated,error}=await db.from("tv_customers").update({expires_at,active:true}).eq("id",id).select("id,expires_at").maybeSingle();
-   if(error)throw error;if(!updated)return json({error:"No se pudo confirmar la actualización del vencimiento."},409);
-   return json({ok:true,expires_at:updated.expires_at});
+   const {error}=await db.from("tv_customers").update({expires_at,active:true}).eq("id",id);
+   if(error)throw error;return json({ok:true,expires_at});
   }
   if(a==="release_device"){
    const id=String(b.id||"");if(!id)return json({error:"Usuario inválido."},400);
