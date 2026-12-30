@@ -826,13 +826,13 @@ fun MiIptvApp() {
                                         (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT ||
                                          keyCode == android.view.KeyEvent.KEYCODE_MEDIA_REWIND)) {
                                         showController()
-                                        activePlayer.seekTo((activePlayer.currentPosition - activePlayer.seekBackIncrementMs).coerceAtLeast(0L))
+                                        activePlayer.seekTo((activePlayer.currentPosition - 10_000L).coerceAtLeast(0L))
                                         true
                                     } else if (latestPlayingMovie &&
                                         (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
                                          keyCode == android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)) {
                                         showController()
-                                        val target = activePlayer.currentPosition + activePlayer.seekForwardIncrementMs
+                                        val target = activePlayer.currentPosition + 10_000L
                                         val duration = activePlayer.duration
                                         activePlayer.seekTo(if (duration > 0L) target.coerceAtMost(duration) else target)
                                         true
