@@ -366,9 +366,14 @@ fun MiIptvApp() {
         activeProfileId = safePrefString(securePrefs, "active_profile")
         autoBackup = safePrefBoolean(securePrefs, "auto_backup", true)
         rememberCustomerLogin = try { customerLoginPrefs?.getBoolean("remember_customer_login", false) == true } catch (_: Exception) { false }
-        if (rememberCustomerLogin) {
-            customerUsername = try { customerLoginPrefs?.getString("customer_username", "") ?: "" } catch (_: Exception) { "" }
-            customerPassword = try { customerLoginPrefs?.getString("customer_password", "") ?: "" } catch (_: Exception) { "" }
+        if (rememberCustomerLogin && customerLoginPrefs != null) {
+            customerUsername = try { customerLoginPrefs.getString("customer_username", "") ?: "" } catch (_: Exception) { "" }
+            customerPassword = try { customerLoginPrefs.getString("customer_password", "") ?: "" } catch (_: Exception) { "" }
+            if (customerUsername.isBlank() || customerPassword.isBlank()) {
+                loginError = "No se encontraron credenciales guardadas. Ingresá una vez y volvé a activar Recordar usuario y contraseña."
+            }
+        } else if (customerLoginPrefs == null) {
+            loginError = "El almacenamiento seguro de este televisor no está disponible. No se pueden conservar las credenciales."
         }
         prefsLoaded = true
     }
