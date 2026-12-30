@@ -809,7 +809,15 @@ fun MiIptvApp() {
                             view.isFocusable = true
                             view.isFocusableInTouchMode = true
                             view.setOnKeyListener { _, keyCode, event ->
-                                if (event.action == android.view.KeyEvent.ACTION_DOWN && isFullscreen && !playingMovie) {
+                                if (event.action == android.view.KeyEvent.ACTION_DOWN && playingMovie &&
+                                    (keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                                     keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
+                                     keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                                    // En películas, OK debe mostrar los controles y alternar pausa/reproducción.
+                                    view.showController()
+                                    if (activePlayer.isPlaying) activePlayer.pause() else activePlayer.play()
+                                    true
+                                } else if (event.action == android.view.KeyEvent.ACTION_DOWN && isFullscreen && !playingMovie) {
                                     val index = channels.indexOfFirst { it.url == selected?.url }
                                     when (keyCode) {
                                         android.view.KeyEvent.KEYCODE_DPAD_UP,
