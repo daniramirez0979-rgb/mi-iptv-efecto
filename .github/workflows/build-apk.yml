@@ -120,11 +120,11 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           s = Path("app/build.gradle.kts").read_text()
-          if 'versionCode = 572' not in s:
-              raise SystemExit("El versionCode debe ser 572 para esta publicación.")
-          if 'versionName = "2.24"' not in s:
-              raise SystemExit("La versión visible de la app no es 2.24; se cancela la publicación.")
-          print("Versión visible de APK: 2.24; versionCode: 572")
+          if 'versionCode = 573' not in s:
+              raise SystemExit("El versionCode debe ser 573 para esta publicación.")
+          if 'versionName = "2.25"' not in s:
+              raise SystemExit("La versión visible de la app no es 2.25; se cancela la publicación.")
+          print("Versión visible de APK: 2.25; versionCode: 573")
           PY
 
       - name: Configurar firma permanente en Gradle
