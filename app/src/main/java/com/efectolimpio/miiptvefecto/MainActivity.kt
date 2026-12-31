@@ -538,19 +538,30 @@ fun MiIptvApp() {
             val isOk = event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
                 event.keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
                 event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
-            // Solo convertir OK en pausa/reproducción cuando el foco está dentro
-            // del reproductor. Si el foco está en un control Compose (por ejemplo,
-            // Pantalla completa), dejar que ese control reciba el OK normalmente.
-            val playerHasFocus = moviePlayerView?.hasFocus() == true
-            // En ventana chica el OK debe quedar para los controles Compose
-            // (incluido Pantalla completa). La captura global solo se activa
-            // cuando el video ya está en pantalla completa.
-            if (!latestPlayingMovie || !latestFullscreen || !isOk || !playerHasFocus) {
+            val isLeft = event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT ||
+                event.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_REWIND
+            val isRight = event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
+                event.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+            // En pantalla completa el foco de Android puede salir del PlayerView
+            // cuando se ocultan los controles. La Activity recibe las teclas antes
+            // que las vistas: no depender de hasFocus() para mantener el mando activo.
+            // En ventana chica no interceptar, así Pantalla completa conserva su OK.
+            if (!latestPlayingMovie || !latestFullscreen || (!isOk && !isLeft && !isRight)) {
                 false
             } else {
-                if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN) {
                     moviePlayerView?.showController()
-                    if (player.playWhenReady) player.pause() else player.play()
+                    when {
+                        isOk && event.repeatCount == 0 -> {
+                            if (player.playWhenReady) player.pause() else player.play()
+                        }
+                        isLeft -> player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                        isRight -> {
+                            val target = player.currentPosition + 10_000L
+                            val duration = player.duration
+                            player.seekTo(if (duration > 0L) target.coerceAtMost(duration) else target)
+                        }
+                    }
                 }
                 true
             }
